@@ -1,0 +1,20 @@
+{
+  "name": "groundedchat-frontend",
+  "private": true,
+  "scripts": {
+    "css:build": "tailwindcss -i ./static/src/app.css -o ./static/dist/app.css",
+    "css:watch": "tailwindcss -i ./static/src/app.css -o ./static/dist/app.css --watch",
+    "js:build": "esbuild static/src/app.js --bundle --minify --outfile=static/dist/app.js",
+    "js:watch": "esbuild static/src/app.js --bundle --sourcemap=inline --outfile=static/dist/app.js --watch",
+    "build": "npm run css:build && npm run js:build"
+  },
+  "dependencies": {
+    "alpinejs": "^3.16.0",
+    "htmx.org": "^2.0.10"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.3",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.3"
+  }
+}

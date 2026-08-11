@@ -1,0 +1,31 @@
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Local configuration and Django data
+.env
+.env.*
+!.env.example
+db.sqlite3
+staticfiles/
+media/
+
+# Local Chroma persistence; retain the directory marker only.
+data/chroma/*
+!data/chroma/.gitkeep
+
+# Generated frontend files and dependencies
+node_modules/
+static/dist/*
+!static/dist/.gitkeep
+npm-debug.log*
+
+# IDE and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

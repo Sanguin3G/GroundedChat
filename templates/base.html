@@ -1,0 +1,28 @@
+{% load static %}
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="GroundedChat initialization page">
+    <title>{% block title %}GroundedChat{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'dist/app.css' %}">
+  </head>
+  <body class="min-h-full bg-slate-950 text-slate-100 antialiased">
+    <a
+      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-10 focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-slate-950"
+      href="#main-content"
+    >
+      Skip to main content
+    </a>
+    <header class="border-b border-white/10 bg-slate-950/80">
+      <div class="mx-auto flex max-w-5xl items-center px-6 py-5">
+        <a class="font-semibold tracking-tight text-white" href="/">GroundedChat</a>
+      </div>
+    </header>
+    <main id="main-content" tabindex="-1">
+      {% block content %}{% endblock %}
+    </main>
+    <script src="{% static 'dist/app.js' %}" defer></script>
+  </body>
+</html>
