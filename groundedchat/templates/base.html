@@ -1,0 +1,79 @@
+{% load static %}
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#141413">
+    <meta name="description" content="GroundedChat multimodal Gemini workbench">
+    <title>{% block title %}GroundedChat{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'dist/app.css' %}">
+  </head>
+  <body x-data="themeSwitcher()" x-init="init()">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <svg class="icon-sprite" aria-hidden="true" width="0" height="0">
+      <defs>
+        <linearGradient id="icon-coral" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stop-color="#f3a17f" />
+          <stop offset="1" stop-color="#b84f35" />
+        </linearGradient>
+        <linearGradient id="icon-teal" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stop-color="#a7d5c6" />
+          <stop offset="1" stop-color="#3d8377" />
+        </linearGradient>
+      </defs>
+      <symbol id="icon-brand" viewBox="0 0 24 24">
+        <path fill="url(#icon-coral)" d="M5 3.5h10.5L20 8v12.5H5z" />
+        <path fill="#fff8ed" d="M15.5 3.5V8H20z" opacity=".7" />
+        <path fill="none" stroke="#5d281e" stroke-linecap="round" stroke-width="1.5" d="M8.2 12h8M8.2 15.5h5" />
+      </symbol>
+      <symbol id="icon-new-chat" viewBox="0 0 24 24">
+        <path fill="url(#icon-coral)" d="M4.2 4.5h11.4A2.4 2.4 0 0 1 18 6.9v7.2a2.4 2.4 0 0 1-2.4 2.4H10l-4.5 3v-3H4.2a2.4 2.4 0 0 1-2.4-2.4V6.9a2.4 2.4 0 0 1 2.4-2.4Z" />
+        <path fill="#ffe8db" d="m16.9 13.1 3.8-3.8 1.5 1.5-3.8 3.8-2.1.6z" />
+        <path fill="none" stroke="#6a2d20" stroke-linecap="round" stroke-width="1.3" d="M6.2 9h5.5M6.2 12.2h3.8" />
+      </symbol>
+      <symbol id="icon-conversations" viewBox="0 0 24 24">
+        <path fill="url(#icon-teal)" d="M4 5.2A2.2 2.2 0 0 1 6.2 3h9.6A2.2 2.2 0 0 1 18 5.2v6.6a2.2 2.2 0 0 1-2.2 2.2H9l-3.6 2.4V14H6.2A2.2 2.2 0 0 1 4 11.8z" />
+        <path fill="#d5eee7" d="M8 9.2A2.2 2.2 0 0 1 10.2 7h9.6A2.2 2.2 0 0 1 22 9.2v6.6a2.2 2.2 0 0 1-2.2 2.2H18l-3.6 2.4v-2.4h-4.2A2.2 2.2 0 0 1 8 15.8z" opacity=".8" />
+        <path fill="none" stroke="#28564f" stroke-linecap="round" stroke-width="1.2" d="M7.5 7.5h4.8M11.3 11h4.5" />
+      </symbol>
+      <symbol id="icon-knowledge" viewBox="0 0 24 24">
+        <path fill="#b7d3cd" d="M3 5.2A2.2 2.2 0 0 1 5.2 3h6l1.7 2.2h5.9A2.2 2.2 0 0 1 21 7.4v10.4a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8z" />
+        <path fill="url(#icon-teal)" d="M3 8.3h18v9.5a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8z" />
+        <path fill="none" stroke="#28564f" stroke-linecap="round" stroke-width="1.2" d="M7 12h10M7 15.2h6" />
+      </symbol>
+      <symbol id="icon-attachment" viewBox="0 0 24 24">
+        <path fill="#f0d6b3" d="M7 2.8h7.6L20 8.2v12.9H7z" />
+        <path fill="#fff4df" d="M14.6 2.8v5.4H20z" />
+        <path fill="none" stroke="#8c6037" stroke-linecap="round" stroke-width="1.3" d="M10 12h6M10 15.2h6M10 18.4h3.5" />
+      </symbol>
+      <symbol id="icon-settings" viewBox="0 0 24 24">
+        <path fill="url(#icon-coral)" d="M5 5.2h14v2.3H5zM5 10.8h14v2.3H5zM5 16.5h14v2.3H5z" />
+        <circle cx="9" cy="6.35" r="2" fill="#fff0e8" stroke="#733123" stroke-width="1" />
+        <circle cx="15" cy="11.95" r="2" fill="#fff0e8" stroke="#733123" stroke-width="1" />
+        <circle cx="11" cy="17.65" r="2" fill="#fff0e8" stroke="#733123" stroke-width="1" />
+      </symbol>
+      <symbol id="icon-send" viewBox="0 0 24 24">
+        <path fill="url(#icon-coral)" d="m3 4.2 18 7.1-18 8.5 3.1-7.4z" />
+        <path fill="#ffe9dc" d="m6.4 12.7 11.5-1.4-12.2 4.8z" />
+      </symbol>
+      <symbol id="icon-plus" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="icon-chevron" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m8 10 4 4 4-4" />
+      </symbol>
+      <symbol id="icon-copy" viewBox="0 0 24 24">
+        <rect width="11" height="13" x="8.5" y="7.5" fill="none" stroke="currentColor" stroke-width="1.5" rx="1.5" />
+        <path fill="none" stroke="currentColor" stroke-width="1.5" d="M6 16V5.8A1.8 1.8 0 0 1 7.8 4h8.4" />
+      </symbol>
+      <symbol id="icon-pulse" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M3 12h4l2-6 4 12 2-6h6" />
+      </symbol>
+    </svg>
+
+    <main id="main-content">{% block content %}{% endblock %}</main>
+    <script src="{% static 'dist/app.js' %}" defer></script>
+  </body>
+</html>

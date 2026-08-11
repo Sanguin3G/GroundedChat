@@ -11,8 +11,9 @@ __pycache__/
 .env.*
 !.env.example
 db.sqlite3
+data/db.sqlite3
 staticfiles/
-media/
+data/media/
 
 # Local Chroma persistence; retain the directory marker only.
 data/chroma/*
@@ -20,8 +21,8 @@ data/chroma/*
 
 # Generated frontend files and dependencies
 node_modules/
-static/dist/*
-!static/dist/.gitkeep
+groundedchat/static/dist/*
+!groundedchat/static/dist/.gitkeep
 npm-debug.log*
 
 # IDE and operating-system files

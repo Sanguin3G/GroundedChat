@@ -1,0 +1,335 @@
+{% load chat_markdown %}
+<div
+  id="app-shell"
+  class="workbench-shell"
+  x-data="chatShell({ conversationId: {{ conversation.pk }} })"
+  x-init="init()"
+  @groundedchat-before-request.window="captureRequest($event)"
+  @groundedchat-after-settle.window="settleRequest($event)"
+  @groundedchat-request-result.window="handleRequestResult($event)"
+>
+  <aside id="conversation-sidebar-region" class="sidebar" aria-label="GroundedChat navigation">
+    <div class="brand-lockup">
+      <a class="brand-link" href="{% url 'chat:home' %}">
+        <svg class="object-icon object-icon--brand" aria-hidden="true"><use href="#icon-brand"></use></svg>
+        <span>
+          <strong>GroundedChat</strong>
+          <small>plain multimodal baseline</small>
+        </span>
+      </a>
+      <span class="status-dot status-dot--warm" title="Local development"></span>
+    </div>
+
+    <form method="post" action="{% url 'chat:new_conversation' %}" class="new-chat-form" hx-post="{% url 'chat:new_conversation' %}" data-chat-action="new-chat">
+      {% csrf_token %}
+      <button class="object-button object-button--primary" type="submit">
+        <svg class="object-icon" aria-hidden="true"><use href="#icon-new-chat"></use></svg>
+        <span>New Chat</span>
+        <svg class="utility-icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+      </button>
+    </form>
+
+    <nav class="sidebar-section conversation-nav" aria-label="Conversations">
+      <div class="section-heading">
+        <span>Conversations</span>
+        <span class="section-count">{{ conversations|length }}</span>
+      </div>
+      <div class="conversation-list">
+        {% for item in conversations %}
+          <a
+            class="conversation-link{% if item.pk == conversation.pk %} is-active{% endif %}"
+            href="{% url 'chat:conversation' item.pk %}"
+            hx-get="{% url 'chat:conversation' item.pk %}"
+            hx-target="#conversation-region"
+            hx-swap="outerHTML"
+            hx-select="#conversation-region"
+            hx-select-oob="#conversation-sidebar-region:outerHTML,#settings-region:outerHTML"
+            hx-push-url="true"
+            data-chat-action="conversation"
+            data-conversation-id="{{ item.pk }}"
+            {% if item.pk == conversation.pk %}aria-current="page"{% endif %}
+          >
+            <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-conversations"></use></svg>
+            <span class="conversation-link__text">
+              <strong>{{ item.title }}</strong>
+              <small>{{ item.updated_at|date:"M j · H:i" }}</small>
+            </span>
+          </a>
+        {% empty %}
+          <p class="muted-copy">Your local conversations will appear here.</p>
+        {% endfor %}
+      </div>
+    </nav>
+
+    <section class="sidebar-section knowledge-nav" aria-labelledby="knowledge-heading">
+      <div class="section-heading" id="knowledge-heading">
+        <span>Knowledge</span>
+        <span class="section-badge">Day 2</span>
+      </div>
+      <div class="knowledge-placeholder">
+        <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-knowledge"></use></svg>
+        <div>
+          <strong>Reusable knowledge</strong>
+          <p>Upload, chunk, and retrieve documents in the next milestone.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="sidebar-footer">
+      <span>Day 1 · Gemini baseline</span>
+      <span class="footer-mark">v0.1</span>
+    </div>
+  </aside>
+
+  <section id="conversation-region" class="conversation-panel" aria-label="Conversation workspace">
+    <header id="conversation-header-region" class="conversation-header">
+      <div>
+        <span class="eyebrow">Conversation</span>
+        <h1>{{ conversation.title }}</h1>
+      </div>
+      <div class="session-badge">
+        <span class="status-dot status-dot--good"></span>
+        <span>Local session</span>
+      </div>
+    </header>
+
+    <div id="chat-alert-region" aria-live="assertive">
+      {% if error_message %}
+        <div class="alert alert--error" role="alert">
+          <span class="alert-mark">!</span>
+          <span>{{ error_message }}</span>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="conversation-stream">
+      <div id="message-scroll" class="message-scroll" aria-label="Conversation messages" aria-live="off" x-ref="messageScroll" @scroll.passive="handleScroll()">
+        <div id="message-list">
+      {% for message in conversation.messages.all %}
+        {% if message.role == "user" %}
+          <article class="message-row message-row--user">
+            <div class="message-meta"><span>You</span><time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"H:i" }}</time></div>
+            <div class="user-message">
+              <p>{{ message.content }}</p>
+              {% if message.attachments.all %}
+                <div class="message-attachments" aria-label="Attached files">
+                  {% for attachment in message.attachments.all %}
+                    <span class="attachment-chip">
+                      <svg class="utility-icon" aria-hidden="true"><use href="#icon-attachment"></use></svg>
+                      <span>{{ attachment.original_name }}</span>
+                    </span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+          </article>
+        {% else %}
+          <article class="message-row message-row--assistant">
+            <div class="message-meta message-meta--assistant">
+              <span class="assistant-label"><span class="assistant-spark"></span>GroundedChat</span>
+              <time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"H:i" }}</time>
+            </div>
+            <div class="assistant-message">
+              <div class="markdown-body" id="message-body-{{ message.pk }}">{{ message.content|markdown_safe }}</div>
+              <div class="message-actions">
+                <button class="quiet-button copy-button" type="button" data-copy-target="message-body-{{ message.pk }}">
+                  <svg class="utility-icon" aria-hidden="true"><use href="#icon-copy"></use></svg>
+                  <span>Copy</span>
+                </button>
+              </div>
+              <div class="process-panel" x-data="processPanel()">
+                <button
+                  class="process-toggle"
+                  type="button"
+                  @click="toggle()"
+                  :aria-expanded="open.toString()"
+                  aria-controls="process-{{ message.pk }}"
+                >
+                  <span class="process-toggle__label"><svg class="utility-icon" aria-hidden="true"><use href="#icon-pulse"></use></svg>Process</span>
+                  <span class="process-toggle__summary">{{ message.generation_metadata.thinking_level|default:"Model default"|title }} · {{ message.generation_metadata.latency_ms|default:"—" }}ms</span>
+                  <svg class="utility-icon chevron" :class="{ 'is-open': open }" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+                </button>
+                <div class="process-details" id="process-{{ message.pk }}" x-show="open" x-cloak>
+                  <div class="process-grid">
+                    <section>
+                      <h2>Reasoning summary</h2>
+                      {% if message.generation_metadata.thought_summary %}
+                        <p>{{ message.generation_metadata.thought_summary|linebreaksbr }}</p>
+                      {% else %}
+                        <p class="muted-copy">No provider-returned summary was available.</p>
+                      {% endif %}
+                    </section>
+                    <section>
+                      <h2>Inputs</h2>
+                      <p>{% for item in message.generation_metadata.inputs %}{{ item }}{% if not forloop.last %}<br>{% endif %}{% empty %}text{% endfor %}</p>
+                    </section>
+                    <section>
+                      <h2>Model</h2>
+                      <p>{{ message.generation_metadata.provider|default:"gemini"|title }} · {{ message.generation_metadata.model }}<br>{{ message.generation_metadata.thinking_level|default:"default"|title }} · {{ message.generation_metadata.latency_ms|default:"—" }}ms</p>
+                      {% if message.generation_metadata.input_tokens or message.generation_metadata.output_tokens %}<p class="token-note">Tokens: {{ message.generation_metadata.input_tokens|default:"—" }} in · {{ message.generation_metadata.output_tokens|default:"—" }} out</p>{% endif %}
+                    </section>
+                    <section>
+                      <h2>Grounding</h2>
+                      <p><span class="inline-status inline-status--muted">Knowledge</span> Not used · Day 2</p>
+                      <p><span class="inline-status inline-status--muted">Web</span> Off</p>
+                    </section>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        {% endif %}
+      {% empty %}
+        <div class="empty-state">
+          <div class="empty-state__mark"><svg class="object-icon object-icon--large" aria-hidden="true"><use href="#icon-brand"></use></svg></div>
+          <span class="eyebrow">Plain multimodal baseline</span>
+          <h2>Ask, attach, inspect.</h2>
+          <p>Send a question or attach a small image/PDF. GroundedChat keeps the response and its provider metadata visible without pretending that Day 1 is RAG.</p>
+          <div class="example-prompts" aria-label="Example prompts">
+            <span>“Explain a concept in two paragraphs.”</span>
+            <span>“What do you notice in this image?”</span>
+          </div>
+        </div>
+      {% endfor %}
+        </div>
+        <div id="message-bottom" aria-hidden="true"></div>
+      </div>
+      <button
+        class="jump-to-latest"
+        type="button"
+        x-show="showJumpToLatest"
+        x-cloak
+        @click="scrollToLatest()"
+        aria-label="Jump to latest message"
+      >
+        <span aria-hidden="true">↓</span>
+        <span x-text="hasNewResponse ? 'New response · Jump to latest' : 'Jump to latest'"></span>
+      </button>
+    </div>
+
+    <div id="composer-region" class="composer-dock">
+      <form
+        class="composer"
+        method="post"
+        action="{% url 'chat:send_message' conversation.pk %}"
+        enctype="multipart/form-data"
+        hx-post="{% url 'chat:send_message' conversation.pk %}"
+        hx-target="#message-list"
+        hx-swap="outerHTML"
+        hx-select="#message-list"
+        hx-select-oob="#conversation-sidebar-region:outerHTML,#conversation-header-region:outerHTML,#settings-region:outerHTML,#composer-settings:outerHTML,#chat-alert-region:outerHTML"
+        hx-encoding="multipart/form-data"
+        hx-indicator="#generation-indicator"
+        data-chat-action="send"
+        data-conversation-id="{{ conversation.pk }}"
+        x-data="composerState({ conversationId: {{ conversation.pk }} })"
+        @input="handleInput($event)"
+        @submit="prepareSubmit($event)"
+      >
+        {% csrf_token %}
+        <label class="visually-hidden" for="prompt">Message</label>
+        <textarea id="prompt" name="prompt" rows="3" maxlength="12000" placeholder="Ask GroundedChat…" aria-describedby="prompt-help" x-ref="prompt">{{ prompt_value }}</textarea>
+        <p class="visually-hidden" id="prompt-help">Write a message or attach one or more PNG, JPEG, WEBP, or PDF files up to 15 MB each.</p>
+        <div class="composer-attachments" x-show="files.length" x-cloak aria-live="polite">
+          <template x-for="file in files" :key="file.key">
+            <span class="attachment-chip attachment-chip--pending">
+              <svg class="utility-icon" aria-hidden="true"><use href="#icon-attachment"></use></svg>
+              <span x-text="file.name"></span>
+              <button type="button" class="attachment-remove" @click="removeFile(file.key)" :aria-label="`Remove ${file.name}`">×</button>
+            </span>
+          </template>
+        </div>
+        <p class="composer-inline-error" x-show="clientError" x-cloak role="alert" x-text="clientError"></p>
+        <div class="composer-toolbar">
+          <div class="composer-tools">
+            <label class="icon-button" for="attachments" title="Attach image or PDF">
+              <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-attachment"></use></svg>
+              <span class="visually-hidden">Attach image or PDF</span>
+            </label>
+            <input id="attachments" name="attachments" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple x-ref="attachments" @change="selectFiles($event)">
+            <span class="composer-hint">Images and PDFs stay attached to this turn</span>
+          </div>
+          <div id="composer-settings" class="composer-submit-group">
+            <input id="composer-thinking-level" type="hidden" name="thinking_level" value="{{ conversation.thinking_level }}" x-ref="thinkingLevel">
+            <label class="visually-hidden" for="quick-model">Generation model</label>
+            <select id="quick-model" class="select-control select-control--compact" name="model">
+              {% for value, label in supported_models %}<option value="{{ value }}"{% if conversation.model == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <button id="send-button" class="object-button object-button--send" type="submit">
+              <span>Send</span>
+              <svg class="utility-icon" aria-hidden="true"><use href="#icon-send"></use></svg>
+            </button>
+          </div>
+        </div>
+        <div id="generation-indicator" class="generation-indicator" role="status" aria-live="polite">Thinking…</div>
+      </form>
+      <p class="composer-footnote">Plain Gemini generation · Knowledge retrieval begins Day 2 · Web off</p>
+    </div>
+  </section>
+
+  <aside class="settings-panel" id="settings-region" aria-label="Run settings">
+    <div class="settings-heading">
+      <div>
+        <span class="eyebrow">Workbench</span>
+        <h2>Run Settings</h2>
+      </div>
+      <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-settings"></use></svg>
+    </div>
+    <form
+      class="settings-form"
+      method="post"
+      action="{% url 'chat:update_settings' conversation.pk %}"
+      hx-post="{% url 'chat:update_settings' conversation.pk %}"
+      hx-target="#settings-region"
+      hx-swap="outerHTML"
+      hx-select="#settings-region"
+      hx-select-oob="#composer-settings:outerHTML,#chat-alert-region:outerHTML"
+      data-chat-action="settings"
+      data-conversation-id="{{ conversation.pk }}"
+    >
+      {% csrf_token %}
+      <fieldset class="settings-group">
+        <legend>Model</legend>
+        <label class="field-label" for="settings-model">Provider and model</label>
+        <select id="settings-model" class="select-control" name="model">
+          {% for value, label in supported_models %}<option value="{{ value }}"{% if conversation.model == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <p class="field-note">Flash-Lite is the stock development choice. Flash is explicit and conserved.</p>
+      </fieldset>
+      <fieldset class="settings-group">
+        <legend>Thinking</legend>
+        <label class="field-label" for="thinking-level">Thinking level</label>
+        <select id="thinking-level" class="select-control" name="thinking_level">
+          {% for value, label in thinking_choices %}<option value="{{ value }}"{% if conversation.thinking_level == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <p class="field-note">Only a provider-returned reasoning summary may appear in Process.</p>
+      </fieldset>
+      <button class="quiet-button quiet-button--save" type="submit">Save run settings</button>
+    </form>
+
+    <section class="settings-group theme-group" aria-labelledby="theme-heading">
+      <div class="legend-row"><h3 id="theme-heading">Appearance</h3><span class="setting-note">local only</span></div>
+      <div class="theme-switch" role="group" aria-label="Theme">
+        <button type="button" :class="{ 'is-selected': theme === 'system' }" :aria-pressed="(theme === 'system').toString()" @click="setTheme('system')">System</button>
+        <button type="button" :class="{ 'is-selected': theme === 'dark' }" :aria-pressed="(theme === 'dark').toString()" @click="setTheme('dark')">Dark</button>
+        <button type="button" :class="{ 'is-selected': theme === 'light' }" :aria-pressed="(theme === 'light').toString()" @click="setTheme('light')">Light</button>
+      </div>
+      <p class="field-note">Dark is the intended stock GroundedChat look; light and system are local viewing choices.</p>
+    </section>
+
+    <section class="settings-group status-group" aria-labelledby="capability-heading">
+      <div class="legend-row"><h3 id="capability-heading">Capabilities</h3><span class="setting-note">Day 1</span></div>
+      <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Knowledge</strong><small>Not available yet · Day 2</small></span></div>
+      <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Google Search</strong><small>Off · not part of this baseline</small></span></div>
+      <div class="capability-row"><span class="status-dot status-dot--good"></span><span><strong>Process metadata</strong><small>Provider response only</small></span></div>
+    </section>
+
+    <section class="settings-note-block">
+      <span class="eyebrow">Baseline boundary</span>
+      <p>Attachments are immediate Gemini context. They are not chunked, embedded, indexed, or retrieved.</p>
+    </section>
+  </aside>
+  <div id="notification-region" class="notification-region" x-show="notification.message" x-cloak role="status" aria-live="polite">
+    <span x-text="notification.message"></span>
+  </div>
+</div>

@@ -1,43 +1,34 @@
 # GroundedChat
 
 GroundedChat is a small educational Django application for learning and
-demonstrating Retrieval-Augmented Generation, source-grounded answers,
-hallucination reduction, multimodal Gemini interaction, optional web
-grounding, and a later GraphRAG comparison.
+demonstrating persistent Gemini chat, multimodal prompts, Retrieval-Augmented
+Generation, source-grounded answers, hallucination reduction, and a later
+GraphRAG comparison.
 
 ## Goal
 
-Build an understandable server-driven application that compares plain LLM
-answers with retrieved, source-backed answers and measures when evidence is
-insufficient. The project is intentionally limited to four focused days.
+Build an understandable four-day baseline that makes model behavior,
+attachments, retrieval, evidence, and evaluation visible instead of hiding
+them behind a large framework.
 
 ## Current status
 
-Day 0.5 foundation is implemented. Gemini and Embedding 2 configuration plus a
-safe opt-in smoke utility are ready. Product chat, persistence models,
-attachments, document ingestion, retrieval, citations, and hallucination
-controls are not implemented yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+Day 1.75 is implemented: persistent local conversations and messages, explicit
+Gemini model/thinking settings, text/image/PDF prompts, safe Markdown, a
+three-pane workbench, and a stable server-rendered interaction foundation with
+Smart Latest scrolling, Jump to latest, drafts, focus restoration, and
+targeted HTMX updates. RAG and knowledge ingestion are not implemented yet.
+See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## Stack
 
-- Python 3.14, uv, and Django
-- Django Templates, HTMX, Alpine.js, and Tailwind CSS
-- SQLite for normal application data
-- Chroma for future local vector persistence
-- LangChain as explicit future RAG plumbing
-- Google GenAI SDK for future Gemini generation and embeddings
-
-## Architecture summary
-
-The current foundation is Browser -> Django Templates -> Django -> SQLite,
-with HTMX, Alpine.js, and Tailwind ready for server-driven UI work. Planned
-AI flows distinguish Gemini generation, optional Google Search grounding,
-direct ad-hoc attachments, and reusable Chroma-backed knowledge retrieval.
-See [docs/architecture.md](docs/architecture.md).
+- Python 3.14, uv, Django, SQLite
+- Django Templates, HTMX, Alpine.js, Tailwind CSS
+- `google-genai` for Gemini generation
+- LangChain and Chroma reserved for the Day 2 knowledge path
+- Python-Markdown and Bleach for safe server-rendered answers
 
 ## Quick start
-
-On Windows or in PyCharm's terminal:
 
 ```text
 uv sync
@@ -52,14 +43,11 @@ Open <http://127.0.0.1:8000/>.
 
 ## Environment variables
 
-Copy `.env.example` to `.env`. Keep `GEMINI_API_KEY` only in that local,
-ignored file. The Django project boots without it. Rotate any key that has
-been exposed in screenshots, terminals, logs, or chat attachments before
-using it again.
-
-The default development model is `gemini-3.5-flash-lite`; the protected demo
-model is `gemini-3.6-flash`. Embeddings are fixed to `gemini-embedding-2` at
-768 dimensions. Search grounding defaults to off.
+Copy `.env.example` to `.env`. Keep `GEMINI_API_KEY` and
+`DJANGO_SECRET_KEY` only in that ignored file. The default model is
+`gemini-3.5-flash-lite`; `gemini-3.6-flash` is an explicit demo choice.
+Search grounding defaults off. The system/dark/light theme preference is
+stored only in the local browser.
 
 ## Development commands
 
@@ -71,42 +59,27 @@ uv run ruff format --check .
 npm run build
 ```
 
-Provider configuration smoke checks are opt-in and never run in pytest:
-
-```text
-uv run python scripts/smoke_gemini.py
-uv run python scripts/smoke_gemini.py --search
-```
-
-The first command makes at most one Flash-Lite generation request and one
-Embedding 2 request. The second makes at most one Search grounding request.
-Neither command uses the 3.6 model. See [docs/development.md](docs/development.md).
-
-## Provider choices
-
-Flash-Lite is for development and repeated tests. Flash 3.6 is reserved for
-selected quality checks and demos. Embedding model and dimensions are index
-invariants, not casual generation-model choices. Google Search is optional,
-user-controlled later, and off for controlled RAG evaluation. Codex/ChatGPT
-authentication is a deferred backup-provider experiment, not an application
-dependency.
+See [docs/development.md](docs/development.md) for Windows/PyCharm setup and
+the opt-in provider smoke utility.
 
 ## Roadmap
 
-Day 1: explicit Gemini chat and persistence. Day 2: knowledge upload and
-Chroma RAG. Day 3: grounding gates, verification, and evaluation. Day 4:
-polish, optional web-grounded examples, and GraphRAG analysis.
+Day 1: persistent multimodal Gemini chat. Day 1.75: server-rendered
+interaction QoL. Day 2: knowledge ingestion, Embedding 2, Chroma, and basic
+RAG. Day 3: hallucination controls and evaluation. Day 4: polish,
+documentation, and optional GraphRAG analysis.
 
 ## Documentation
 
 - [Project status](docs/PROJECT_STATUS.md)
 - [Architecture](docs/architecture.md)
+- [UI design](docs/ui-design.md)
 - [Scope](docs/scope.md)
 - [Development](docs/development.md)
 
 ## Data and privacy
 
 Use only public, synthetic, or personally owned test material with external
-LLM APIs. Do not use confidential, regulated, or sensitive data. Local SQLite
-and future Chroma files are development data, not a production privacy
-boundary. Never commit API keys or other credentials.
+LLM APIs. Do not use confidential, regulated, or sensitive data. Local
+SQLite, uploads, and future Chroma files are development data, not a
+production privacy boundary. Never commit credentials.

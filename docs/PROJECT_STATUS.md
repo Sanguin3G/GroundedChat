@@ -2,107 +2,107 @@
 
 ## Last verified
 
-2026-08-11. Repository, provider configuration, and local checks verified.
-The replacement local credential was detected without printing its value.
-One Flash-Lite generation request and one Embedding 2 request passed. The
-single Search probe returned 429 RESOURCE_EXHAUSTED and was not retried.
+2026-08-11. Day 1.75 interaction foundation, Django checks, migration drift,
+15 quota-free tests, Ruff, frontend build, and Microsoft Edge Playwright
+verification were completed. Gemini credentials were not printed or used by
+the browser regression tests.
 
 ## Current milestone
 
-Day 0.5 — project foundation, provider configuration, and smoke verification.
+Day 1.75 — server-rendered chat interaction foundation and QoL.
 
 ## Implemented
 
-- Python 3.14 selected through `.python-version` and uv.
-- Django project with `config`, `chat`, and `knowledge` boundaries.
-- SQLite configuration for normal application data.
-- Tailwind CLI build pipeline.
-- HTMX and Alpine.js bundle.
-- Minimal root initialization page.
-- Gemini Developer API configuration using `GEMINI_API_KEY`.
-- Flash-Lite, protected demo-model, Embedding 2, dimensions, Search flag,
-  and Chroma path configuration.
-- Direct `google-genai` smoke utility with generation, embedding, and optional
-  one-request Search grounding probes; generation and embedding passed.
-- Chroma, LangChain, and Google SDK dependencies resolve on Python 3.14.
-- pytest-django and Ruff configuration.
-- Updated project documentation and provider policy.
+- Cookiecutter-inspired first-party package under `groundedchat/`.
+- `groundedchat.apps.chat` and `groundedchat.apps.knowledge` feature boundaries.
+- Shared templates/static moved beneath `groundedchat/`.
+- SQLite moved to `data/db.sqlite3`; local uploads use `data/media/`.
+- `Conversation`, `Message`, and `MessageAttachment` models with migration.
+- Multiple local conversations, switching, local titles, and persisted settings.
+- Small `GenerationProvider` contract and direct `GeminiGenerationProvider`.
+- Explicit Flash-Lite/3.6 model selection and default/minimal/low/medium/high thinking choices.
+- Provider-returned thought-summary handling without claiming to show hidden chain-of-thought.
+- Text, PNG, JPEG, WEBP, and PDF ad-hoc attachments with a 15 MB per-file limit.
+- Safe server-side Markdown rendering with arbitrary HTML/unsafe links removed.
+- Three-pane workbench, Process panel, loading/error states, and system/dark/light theme control.
+- HTMX server interactions and Alpine local UI state; Ky remains deferred.
+- Stable workbench/message/composer/settings region boundaries for targeted HTMX updates.
+- Smart Latest scrolling, Jump to latest, stable message anchors, and viewport preservation.
+- Alpine chat/composer coordination for focus, request state, textarea resizing, attachment chips, and per-conversation drafts.
+- Narrow HTMX selection/OOB updates without routine whole-workbench replacement.
+- Conversation navigation with HTMX URL/history attributes and synchronized sidebar/settings regions.
+- Client-side attachment size/type checks matching the 15 MB server limit, with Edge verification of chip display and removal.
+- Edge Playwright regression verification with deterministic mocked message responses and inspected screenshots.
+- Quota-free fake-provider tests and updated engineering documentation.
 
 ## External provider status
 
 ### Gemini
 
 - Safe local `GEMINI_API_KEY` detected: YES (presence only; value not printed).
-- `.env` present: YES and Git-ignored.
-- Flash-Lite generation smoke: PASS.
-- Embedding 2 at 768 dimensions smoke: PASS.
-- Search grounding smoke: FAIL — HTTP 429 `RESOURCE_EXHAUSTED`; the current
-  quota/plan is exhausted or unavailable for this request. No retry made.
-- Gemini 3.6 requests during Day 0.5: 0.
-
-The user-provided screenshot visibly contained an API key. It was not copied,
-printed, stored, or used. Revoke that exposed key in Google AI Studio; the
-replacement is stored only in the ignored local `.env` file. Search grounding
-remains an optional capability and is currently unavailable for this account
-or quota state.
-
-### Observed quota snapshot
-
-These values were supplied as an external snapshot dated 2026-08-11 and are
-not application logic: Flash-Lite 15 RPM / 250K TPM / 500 RPD; Flash 3.6 5
-RPM / 250K TPM / 20 RPD; Embedding 2 100 RPM / 30K TPM / 1000 RPD.
+- Flash-Lite text smoke: PASS.
+- Flash-Lite thought-summary probe: PASS request; NOT RETURNED by provider.
+- Flash-Lite image smoke: PASS.
+- Flash-Lite PDF smoke: PASS.
+- Gemini 3.6 explicit demo smoke: PASS; one request.
+- Day 1 real Gemini generation calls: approximately 5.
+- Search grounding: unavailable from the recorded Day 0.5 probe (429 `RESOURCE_EXHAUSTED`);
+  no Day 1 Search call was made.
 
 ### Codex
 
-- CLI available: YES (`codex-cli 0.147.0`).
-- Authentication status: logged in using ChatGPT.
+- CLI available and logged in using ChatGPT.
 - Tokens inspected or copied: NO.
-- Codex provider integration: deferred.
+- Codex provider: not implemented.
 
 ## Not implemented yet
 
-- Real chat or Conversation/Message persistence.
-- Explicit model picker or generation service.
-- Multimodal product attachments.
-- Knowledge upload or document ingestion.
-- Chunking, embeddings in Chroma, indexing, or retrieval.
-- RAG, citations, hallucination controls, or evaluator.
-- Search-grounded application flow.
-- Codex generation provider.
-- GraphRAG.
+- Knowledge upload and document ingestion.
+- Extraction, chunking, Embedding 2 product calls, Chroma indexing, or retrieval.
+- RAG, knowledge citations, reranking, hallucination controls, or evaluator.
+- Search-grounded application behavior.
+- Codex provider, audio, video, YouTube, camera, microphone, or GraphRAG.
+- Authentication, deployment, or answer streaming.
 
 ## Planned next milestone
 
-Day 1: AI Studio-inspired shell, Conversation/Message persistence, Gemini
-generation, explicit Flash-Lite/3.6 model selection, and basic ad-hoc
-image/PDF attachments.
+Day 2: knowledge upload → extraction → chunking → Gemini Embedding 2 at 768
+dimensions → Chroma → retrieval → grounded answer with knowledge sources.
 
 ## Known limitations
 
-- Local development only.
-- SQLite only.
-- No authentication.
-- Search grounding currently unavailable due to the recorded 429 response.
-- Product AI calls do not exist; only the explicit development smoke calls
-  have been made.
-- No vector index exists.
+- Local development only; SQLite and local media are not production storage.
+- No authentication or multi-user ownership.
+- Search grounding is currently unavailable for this account/quota state.
+- Attachments are immediate context for their submitted turn, not reusable knowledge.
+- Browser regression coverage currently uses Microsoft Edge through Playwright.
 
 ## Verification matrix
 
 | Check | Result |
 | --- | --- |
 | Python 3.14 | PASS — 3.14.5 |
-| `uv sync` | PASS |
-| `uv run python manage.py check` | PASS |
-| `uv run python manage.py migrate` | PASS — no migrations to apply |
-| `npm install` | PASS |
-| `npm run build` | PASS |
-| `uv run pytest` | PASS — 3 passed |
-| `uv run ruff check .` | PASS |
-| `uv run ruff format --check .` | PASS |
-| Root page `GET /` | PASS — HTTP 200 |
-| Gemini generation smoke | PASS |
-| Gemini embedding smoke | PASS — 768 dimensions |
-| Search grounding smoke | FAIL — 429 `RESOURCE_EXHAUSTED`; not retried |
+| `uv sync` / dependency resolution | PASS — uv resolution completed after Day 1 additions |
+| Django check | PASS |
+| migrations | PASS — `chat.0001_initial` applied |
+| pytest | PASS — 15 passed; no network calls |
+| Ruff lint | PASS |
+| Ruff format check | PASS |
+| npm build | PASS |
+| root HTTP render | PASS — HTTP 200 |
+| CSS/JS static assets | PASS — HTTP 200 |
+| three-pane/theme markup | PASS — HTTP smoke inspection |
+| Gemini Flash-Lite text | PASS |
+| Gemini thought summary | NOT RETURNED |
+| Gemini image | PASS |
+| Gemini PDF | PASS |
+| Gemini 3.6 | PASS — one explicit request |
+| Search grounding | NOT RUN in Day 1; prior Day 0.5 probe failed 429 |
 | Codex auth status | PASS — logged in using ChatGPT |
 | `git diff --check` | PASS |
+| Playwright Edge long-chat scroll | PASS — message viewport 432 px high with 3213 px content; Jump to latest reached the bottom |
+| Playwright Edge Send/settings/Process/draft checks | PASS — mocked Send, settings preserved scroll, Process preserved scroll, draft restored |
+| Playwright Edge attachment chip/remove check | PASS — valid PDF chip displayed and removed locally |
+| Playwright Edge narrow viewport | PASS — composer and message content remained reachable |
+| Playwright Edge console errors | PASS — 0 application errors |
+| Playwright Edge browser history with multiple conversations | NOT RUN — local verification database contained one conversation |

@@ -60,8 +60,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "chat.apps.ChatConfig",
-    "knowledge.apps.KnowledgeConfig",
+    "groundedchat.apps.chat.apps.ChatConfig",
+    "groundedchat.apps.knowledge.apps.KnowledgeConfig",
 ]
 
 MIDDLEWARE = [
@@ -79,7 +79,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [BASE_DIR / "templates"],
+        "DIRS": [BASE_DIR / "groundedchat" / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -96,7 +96,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": BASE_DIR / "data" / "db.sqlite3",
     }
 }
 
@@ -121,8 +121,11 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "/static/"
-STATICFILES_DIRS = [BASE_DIR / "static"]
+STATICFILES_DIRS = [BASE_DIR / "groundedchat" / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "data" / "media"
 
 MAILERS = {
     "default": {
@@ -152,3 +155,5 @@ CHROMA_PERSIST_DIRECTORY = _configured_path(
     os.getenv("CHROMA_PERSIST_DIRECTORY"),
     BASE_DIR / "data" / "chroma",
 )
+CHAT_MAX_ATTACHMENT_MB = _env_int("CHAT_MAX_ATTACHMENT_MB", 15)
+CHAT_MAX_ATTACHMENT_BYTES = CHAT_MAX_ATTACHMENT_MB * 1024 * 1024
