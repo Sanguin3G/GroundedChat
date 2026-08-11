@@ -2,68 +2,76 @@
 
 ## Project
 
-GroundedChat is a small four-day Django educational project focused on:
+GroundedChat is a small educational Django project focused on:
 
-- RAG
-- grounded generation
-- hallucination reduction
-- source citations
-- GraphRAG exploration as a bonus
+- RAG and grounded generation;
+- hallucination reduction and citations;
+- multimodal Gemini interaction;
+- optional Google Search grounding;
+- GraphRAG exploration as bonus work.
 
 ## Required reading
 
-Before substantial changes, read:
+Before substantial work, read:
 
 - `docs/PROJECT_STATUS.md`
 - `docs/architecture.md`
 - `docs/scope.md`
 - `docs/development.md`
-- `README.md` when setup matters
 
-`PROJECT_STATUS.md` is the source for implementation status. Planned
-technology in the other documents is not necessarily implemented yet.
+Planned technology is not necessarily implemented. `PROJECT_STATUS.md`
+determines actual implementation state.
 
 ## Stable stack
 
-- Python 3.14
-- Django
-- Django Templates
-- HTMX
-- Alpine.js
-- Tailwind
-- SQLite
-- Chroma
-- LangChain
+- Python 3.14 and uv
+- Django and Django Templates
+- HTMX, Alpine.js, and Tailwind
+- SQLite for relational application data
+- Chroma for vectorized knowledge
+- LangChain as explicit RAG plumbing
 - Gemini Developer API
 
-Keep the server-driven architecture. Node.js is frontend build tooling only;
-there is no Node backend.
+Node.js is frontend build tooling only; there is no Node backend.
+
+## Provider rules
+
+- Primary provider: Gemini Developer API.
+- Development/default model: `gemini-3.5-flash-lite`.
+- Selected demo model: `gemini-3.6-flash`.
+- Embeddings: `gemini-embedding-2` at 768 dimensions.
+- Search grounding: optional, explicit, and off for RAG evaluation.
+- Codex/ChatGPT authentication: deferred backup-provider experiment.
+
+Keep `GEMINI_API_KEY` server-side in local `.env`; never print, commit, or
+place it in browser code. Rotate credentials exposed in screenshots, logs, or
+chat attachments. Do not inspect or copy Codex tokens.
 
 ## Frontend rule
 
 - HTML-returning server interaction -> HTMX
 - small local browser state -> Alpine
-- JavaScript needing structured JSON/API data -> Ky
-- do not use raw `fetch` when Ky is the chosen tool
-- do not add Ky until a concrete use case exists
-- do not add a SPA framework
+- structured client-side JSON need -> Ky
+- avoid raw `fetch` when Ky is appropriate
+- do not add Ky until a real use case exists
+- no SPA framework
 
 ## Data ownership
 
-- SQLite stores normal relational application data.
-- Chroma stores vectorized knowledge chunks and embeddings.
-- Use public, synthetic, or personally owned homework files only.
-- Never commit secrets or real API keys.
+- SQLite stores normal application state.
+- Chroma stores future vectorized knowledge chunks and embeddings.
+- Uploads are untrusted and must be validated before future serving/processing.
+- Use public, synthetic, or personally owned homework material only.
 
 ## AI/RAG rule
 
-Keep RAG orchestration explicit enough to explain. LangChain may provide
-infrastructure, but it must not obscure the flow:
+Keep the educational flow visible:
 
 `chunk -> embed -> retrieve -> ground -> generate -> verify -> cite`
 
-The baseline application must not depend on GraphRAG or other deferred
-platforms.
+LangChain may provide plumbing, but it must not hide the important behavior.
+Ad-hoc attachments and knowledge-base ingestion are different flows. RAG
+grounding and Google Search grounding are different source types.
 
 ## Change discipline
 
@@ -71,23 +79,22 @@ platforms.
 - Preserve unrelated work.
 - Do not use destructive Git commands.
 - Do not commit or push automatically.
-- Avoid unnecessary dependencies.
-- Do not report tests as passing unless they were executed.
+- Minimize dependencies.
+- Do not claim tests passed unless run.
 
-Prefer boring, explicit Django. Keep views thin and put future business logic
-in clear, responsibility-driven application functions. Add abstractions only
-when a real seam or multiple implementations exists.
+Prefer boring, explicit Django. Keep views thin and introduce service seams
+only when a real responsibility or provider boundary exists.
 
 ## Scope discipline
 
 Do not add authentication, PostgreSQL, pgvector, Redis, Celery, Docker,
-WebSockets, REST frameworks, agent frameworks, extra LLM providers, web
-scraping, production deployment, or observability platforms unless explicitly
-requested.
+WebSockets, REST frameworks, extra LLM providers, LangGraph, GraphRAG,
+scraping, production deployment, MCP, agents, or observability platforms
+unless explicitly requested.
 
 ## Verification
 
-Run the project commands that apply to the change:
+Use the commands that apply:
 
 ```text
 uv sync
@@ -97,14 +104,14 @@ uv run ruff check .
 uv run ruff format --check .
 npm install
 npm run build
+uv run python scripts/smoke_gemini.py
 ```
 
-Do not list or claim a command works without running it when verification is
-required.
+Provider smoke tests are never part of pytest or CI and must not expose keys.
 
-## Documentation maintenance
+## Documentation discipline
 
-After a substantial verified milestone, update `docs/PROJECT_STATUS.md`.
-Update `docs/architecture.md` only when architecture really changes. Keep
-this file stable; do not put current day numbers, test counts, transient bugs,
-or temporary TODOs here. Those belong in `PROJECT_STATUS.md`.
+After a verified milestone, update `docs/PROJECT_STATUS.md`. Update
+`architecture.md` only when architecture changes and `scope.md` only when
+scope changes. Keep this file stable: no current day numbers, volatile quota
+values, test counts, transient bugs, or temporary TODO lists.

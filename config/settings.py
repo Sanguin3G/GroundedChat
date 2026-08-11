@@ -25,6 +25,16 @@ def _env_list(name: str, default: list[str]) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def _env_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    if not value:
+        return default
+    try:
+        return int(value)
+    except ValueError as error:
+        raise ValueError(f"{name} must be an integer") from error
+
+
 def _configured_path(value: str | None, default: Path) -> Path:
     if not value:
         return default
@@ -32,11 +42,15 @@ def _configured_path(value: str | None, default: Path) -> Path:
     return path if path.is_absolute() else BASE_DIR / path
 
 
-SECRET_KEY = os.getenv(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-development-only-change-me",
-)
 DEBUG = _env_bool("DJANGO_DEBUG", True)
+configured_secret_key = os.getenv("DJANGO_SECRET_KEY")
+if configured_secret_key:
+    SECRET_KEY = configured_secret_key
+elif DEBUG:
+    SECRET_KEY = "django-insecure-development-only-change-me"
+else:
+    raise ValueError("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is false")
+
 ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1"])
 
 INSTALLED_APPS = [
@@ -119,7 +133,21 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # These values are intentionally available for future features only. Startup
 # does not require a Gemini key and no provider client is created here.
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_DEFAULT_MODEL = os.getenv(
+    "GEMINI_DEFAULT_MODEL",
+    "gemini-3.5-flash-lite",
+)
+GEMINI_DEMO_MODEL = os.getenv("GEMINI_DEMO_MODEL", "gemini-3.6-flash")
+GEMINI_EMBEDDING_MODEL = os.getenv(
+    "GEMINI_EMBEDDING_MODEL",
+    "gemini-embedding-2",
+)
+GEMINI_EMBEDDING_DIMENSIONS = _env_int("GEMINI_EMBEDDING_DIMENSIONS", 768)
+GOOGLE_SEARCH_GROUNDING_ENABLED = _env_bool(
+    "GOOGLE_SEARCH_GROUNDING_ENABLED",
+    False,
+)
 CHROMA_PERSIST_DIRECTORY = _configured_path(
     os.getenv("CHROMA_PERSIST_DIRECTORY"),
     BASE_DIR / "data" / "chroma",

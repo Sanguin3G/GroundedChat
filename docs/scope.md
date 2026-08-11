@@ -2,46 +2,46 @@
 
 ## Objective
 
-Build a small chat/RAG application demonstrating:
+Build a small educational application that demonstrates and explains:
 
-- normal LLM chat;
-- document-based retrieval;
-- sources and citations;
-- explicit hallucination reduction;
+- LLM chat;
+- document retrieval and embeddings;
+- vector search and grounding;
+- citations and hallucination reduction;
+- multimodal input;
+- optional current-web grounding;
 - evaluation;
-- GraphRAG understanding as bonus work.
+- GraphRAG concepts as bonus work.
 
 ## Four-day limit
 
-Keep the project intentionally small, explicit, and explainable. The baseline
-must work with Django, SQLite, and local persistent Chroma without depending on
-enterprise infrastructure.
+Keep the baseline small, explicit, and understandable. It should use Django,
+SQLite, local persistent Chroma, and Gemini without enterprise infrastructure.
 
-## Must-have end state
+## Must-have final project
 
-By completion, the project should have:
+- Working Gemini chat.
+- Explicit model selection between development and demo models.
+- Knowledge upload and local Chroma RAG.
+- Grounded answers with citations.
+- Abstention when evidence is insufficient.
+- Hallucination evaluation.
+- Understandable server-driven UI.
 
-- working chat;
-- knowledge upload;
-- local Chroma RAG;
-- grounded answers;
-- citations;
-- refusal when evidence is insufficient;
-- measurable hallucination comparison;
-- an understandable UI.
+## Nice-to-have
 
-## Bonus
-
-- GraphRAG spike or comparison explaining how graph retrieval differs from
-  vector retrieval.
+- Google Search grounding.
+- Audio file input.
+- Codex generation backup experiment.
+- GraphRAG spike or comparison.
 
 ## Non-goals
 
-- production authentication or deployment;
-- multi-tenancy;
-- a full agent platform;
-- multi-provider support;
-- enterprise observability;
-- complex background processing;
-- a SPA frontend;
-- real sensitive or confidential data.
+- Production authentication, deployment, or multi-tenancy.
+- Google OAuth or application-user OAuth.
+- PostgreSQL, pgvector, Redis, Celery, Docker, or Kubernetes.
+- REST/SPA frameworks, WebSockets, MCP, or agent tool calling.
+- Multiple production LLM providers.
+- Google Drive, YouTube, Maps, camera, or microphone integrations.
+- External tracing platforms or elaborate observability.
+- Sensitive or confidential data.
