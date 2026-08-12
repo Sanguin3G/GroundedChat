@@ -13,19 +13,20 @@ them behind a large framework.
 
 ## Current status
 
-Day 1.75 is implemented: persistent local conversations and messages, explicit
-Gemini model/thinking settings, text/image/PDF prompts, safe Markdown, a
-three-pane workbench, and a stable server-rendered interaction foundation with
-Smart Latest scrolling, Jump to latest, drafts, focus restoration, and
-targeted HTMX updates. RAG and knowledge ingestion are not implemented yet.
-See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+Day 2 is implemented: persistent multimodal Gemini chat, isolated selectable
+knowledge bases, PDF/TXT/Markdown ingestion, Gemini Embedding 2 at 768
+dimensions, local Chroma persistence, Balanced, Strict, and Hybrid retrieval,
+retrieval diagnostics, and evidence-based abstention. Post-generation
+verification and evaluation remain Day 3 work. Conversations can also be
+pinned, archived/restored, or permanently deleted with confirmation. See
+[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## Stack
 
 - Python 3.14, uv, Django, SQLite
 - Django Templates, HTMX, Alpine.js, Tailwind CSS
-- `google-genai` for Gemini generation
-- LangChain and Chroma reserved for the Day 2 knowledge path
+- `google-genai` for Gemini generation and embeddings
+- LangChain text splitting and Chroma for the explicit Day 2 knowledge path
 - Python-Markdown and Bleach for safe server-rendered answers
 
 ## Quick start
@@ -49,6 +50,13 @@ Copy `.env.example` to `.env`. Keep `GEMINI_API_KEY` and
 Search grounding defaults off. The system/dark/light theme preference is
 stored only in the local browser.
 
+Seed the fictional Vietnam-focused demo corpus explicitly when the Gemini key
+is available:
+
+```text
+uv run python manage.py seed_demo_knowledge
+```
+
 ## Development commands
 
 ```text
@@ -65,9 +73,11 @@ the opt-in provider smoke utility.
 ## Roadmap
 
 Day 1: persistent multimodal Gemini chat. Day 1.75: server-rendered
-interaction QoL. Day 2: knowledge ingestion, Embedding 2, Chroma, and basic
-RAG. Day 3: hallucination controls and evaluation. Day 4: polish,
-documentation, and optional GraphRAG analysis.
+interaction QoL. Day 2: multi-knowledge-base ingestion, Embedding 2, Chroma,
+Balanced/Strict/Hybrid RAG, citations, abstention, and Knowledge exploration.
+Day 3: verifier and evaluation.
+Final Day 4: freeze, documentation, demo preparation, and optional GraphRAG
+analysis.
 
 ## Documentation
 

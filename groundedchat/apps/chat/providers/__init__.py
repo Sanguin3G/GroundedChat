@@ -28,6 +28,15 @@ class GenerationRequest:
     model: str
     thinking_level: str
     attachments: list[AttachmentInput] = field(default_factory=list)
+    grounding: dict[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class StructuredGenerationRequest:
+    prompt: str
+    model: str
+    schema: dict[str, object]
+    system_instruction: str
 
 
 @dataclass(frozen=True)
@@ -39,6 +48,7 @@ class GenerationResult:
     thought_summary: str = ""
     latency_ms: int = 0
     usage: dict[str, int] = field(default_factory=dict)
+    grounding: dict[str, object] | None = None
 
     def metadata(self, inputs: list[str]) -> dict[str, object]:
         """Return the intentionally small metadata persisted with a message."""
@@ -52,6 +62,8 @@ class GenerationResult:
         }
         if self.thought_summary:
             values["thought_summary"] = self.thought_summary
+        if self.grounding:
+            values["grounding_response"] = self.grounding
         values.update(self.usage)
         return values
 
@@ -76,3 +88,10 @@ class ProviderRateLimitError(ProviderError):
 class GenerationProvider(Protocol):
     def generate(self, request: GenerationRequest) -> GenerationResult:
         """Generate one response from a provider."""
+
+
+class StructuredGenerationProvider(Protocol):
+    def generate_structured(
+        self, request: StructuredGenerationRequest
+    ) -> dict[str, object]:
+        """Generate one small JSON response from a provider."""

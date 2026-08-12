@@ -1,7 +1,8 @@
-"""Direct Gemini generation for Day 1's plain multimodal baseline."""
+"""Direct Gemini generation for plain and structured grounded answers."""
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from typing import Any
@@ -15,6 +16,7 @@ from . import (
     ProviderConfigurationError,
     ProviderError,
     ProviderRateLimitError,
+    StructuredGenerationRequest,
 )
 
 SYSTEM_INSTRUCTION = (
@@ -23,6 +25,18 @@ SYSTEM_INSTRUCTION = (
     "never reveal hidden chain-of-thought or claim to expose private reasoning. "
     "If an attachment is present, use it as immediate context for this request; "
     "do not describe this as retrieval or RAG."
+)
+GROUNDED_SYSTEM_INSTRUCTION = (
+    "You are GroundedChat in grounded knowledge mode. Answer factual claims "
+    "using only the supplied evidence from the selected knowledge base. "
+    "Classify the answer as supported, partial, contradicted, or insufficient. "
+    "Relevant evidence that contradicts the user's premise is contradicted, "
+    "not insufficient. In Hybrid mode, clearly separate general domain context "
+    "from company-specific claims. Never infer facts about fictional companies "
+    "from real-world namesakes. Company-specific claims require supplied evidence. "
+    "Return a small JSON object with status, answer_markdown, citations, "
+    "general_context_markdown, and explore_questions. Citations may only use "
+    "the supplied evidence IDs. Never reveal hidden chain-of-thought."
 )
 
 
@@ -56,6 +70,9 @@ class GeminiGenerationProvider:
             raise self._classify_error(error) from error
 
         content, thought_summary = self._response_parts(response)
+        grounding_result: dict[str, object] | None = None
+        if request.grounding is not None:
+            content, grounding_result = self._parse_grounded_output(content)
         if not content:
             raise ProviderError("Gemini returned an empty response.")
 
@@ -67,7 +84,38 @@ class GeminiGenerationProvider:
             thought_summary=thought_summary,
             latency_ms=round((time.perf_counter() - started) * 1000),
             usage=self._usage(response),
+            grounding=grounding_result,
         )
+
+    def generate_structured(
+        self, request: StructuredGenerationRequest
+    ) -> dict[str, object]:
+        """Run one bounded JSON request for non-chat product assistance."""
+        if not self.api_key and self._client is None:
+            raise ProviderConfigurationError
+        try:
+            response = self._get_client().models.generate_content(
+                model=request.model,
+                contents=request.prompt,
+                config=types.GenerateContentConfig(
+                    systemInstruction=request.system_instruction,
+                    responseMimeType="application/json",
+                    responseSchema=request.schema,
+                    maxOutputTokens=512,
+                ),
+            )
+        except Exception as error:
+            raise self._classify_error(error) from error
+        content, _thought_summary = self._response_parts(response)
+        try:
+            payload = json.loads(content)
+        except json.JSONDecodeError as error:
+            raise ProviderError(
+                "Gemini returned invalid structured exploration data."
+            ) from error
+        if not isinstance(payload, dict):
+            raise ProviderError("Gemini returned invalid structured exploration data.")
+        return payload
 
     def _get_client(self) -> genai.Client:
         if self._client is None:
@@ -81,6 +129,10 @@ class GeminiGenerationProvider:
         for index, message in enumerate(request.messages):
             role = "model" if message.role == "assistant" else "user"
             parts = [types.Part(text=message.content)]
+            if index == last_index and request.grounding:
+                parts[0] = types.Part(
+                    text=_grounded_prompt(message.content, request.grounding)
+                )
             if index == last_index and request.attachments:
                 parts.extend(
                     types.Part.from_bytes(
@@ -99,11 +151,79 @@ class GeminiGenerationProvider:
             thinking_kwargs["thinkingLevel"] = types.ThinkingLevel(
                 request.thinking_level.upper(),
             )
+        config_kwargs: dict[str, Any] = {
+            "systemInstruction": GROUNDED_SYSTEM_INSTRUCTION
+            if request.grounding
+            else SYSTEM_INSTRUCTION,
+            "maxOutputTokens": 2048,
+            "thinkingConfig": types.ThinkingConfig(**thinking_kwargs),
+        }
+        if request.grounding:
+            config_kwargs.update(
+                {
+                    "responseMimeType": "application/json",
+                    "responseSchema": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "status": {
+                                "type": "STRING",
+                                "enum": [
+                                    "supported",
+                                    "partial",
+                                    "contradicted",
+                                    "insufficient",
+                                ],
+                            },
+                            "answer_markdown": {"type": "STRING"},
+                            "citations": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                            },
+                            "general_context_markdown": {"type": "STRING"},
+                            "explore_questions": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                            },
+                        },
+                        "required": [
+                            "status",
+                            "answer_markdown",
+                            "citations",
+                            "general_context_markdown",
+                            "explore_questions",
+                        ],
+                    },
+                },
+            )
         return types.GenerateContentConfig(
-            systemInstruction=SYSTEM_INSTRUCTION,
-            maxOutputTokens=2048,
-            thinkingConfig=types.ThinkingConfig(**thinking_kwargs),
+            **config_kwargs,
         )
+
+    @staticmethod
+    def _parse_grounded_output(content: str) -> tuple[str, dict[str, object]]:
+        try:
+            payload = json.loads(content)
+        except json.JSONDecodeError as error:
+            raise ProviderError(
+                "Gemini returned an invalid grounded response. The answer was not rendered.",
+            ) from error
+        if not isinstance(payload, dict):
+            raise ProviderError("Gemini returned an invalid grounded response.")
+        answer = str(payload.get("answer_markdown", "")).strip()
+        citations = payload.get("citations", [])
+        if not isinstance(citations, list):
+            citations = []
+        explore_questions = payload.get("explore_questions", [])
+        if not isinstance(explore_questions, list):
+            explore_questions = []
+        return answer, {
+            "status": str(payload.get("status", "insufficient")),
+            "citations": [str(item) for item in citations],
+            "general_context_markdown": str(
+                payload.get("general_context_markdown", "") or ""
+            ),
+            "explore_questions": [str(item) for item in explore_questions],
+        }
 
     @staticmethod
     def _response_parts(response: Any) -> tuple[str, str]:
@@ -159,3 +279,43 @@ class GeminiGenerationProvider:
         return ProviderError(
             "Gemini request failed. Check the provider status and retry."
         )
+
+
+def _grounded_prompt(question: str, grounding: dict[str, object]) -> str:
+    evidence = grounding.get("evidence", [])
+    mode = grounding.get("mode", grounding.get("strategy", "balanced"))
+    allow_general_context = bool(grounding.get("allow_general_context"))
+    lines = [
+        f"Selected knowledge base: {grounding.get('knowledge_base', 'selected base')}",
+        f"Grounding mode: {mode}",
+        "Use only the evidence below for knowledge-base factual claims.",
+        "The selected company and its documents are fictional and unrelated to real-world namesakes.",
+        "Classify the answer as supported, partial, contradicted, or insufficient.",
+        "If the question contains a false premise and evidence corrects it, use contradicted.",
+        "If only part of a compound question is supported, use partial and identify the gap.",
+        (
+            "In general_context_markdown, you may add clearly general domain explanation, "
+            "but never add an unsupported fact about the selected company."
+            if allow_general_context
+            else "Do not use general knowledge to fill gaps. Set general_context_markdown to an empty string."
+        ),
+        (
+            "If exploration is enabled, include at most three useful follow-up questions "
+            "whose answers are represented by the evidence."
+            if grounding.get("exploration_enabled")
+            else "Set explore_questions to an empty array."
+        ),
+        "",
+        f"Question:\n{question}",
+        "",
+        "Evidence:",
+    ]
+    for item in evidence if isinstance(evidence, list) else []:
+        if not isinstance(item, dict):
+            continue
+        location = f" page {item.get('page_number')}" if item.get("page_number") else ""
+        lines.append(
+            f"{item.get('evidence_id')}: {item.get('title')}"
+            f"{location}\n{item.get('text', '')}",
+        )
+    return "\n".join(lines)

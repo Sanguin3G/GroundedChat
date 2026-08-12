@@ -1,0 +1,59 @@
+<aside id="conversation-sidebar-region" class="sidebar" aria-label="GroundedChat navigation">
+  <div class="brand-lockup">
+    <a class="brand-link" href="{% url 'chat:home' %}">
+      <svg class="object-icon object-icon--brand" aria-hidden="true"><use href="#icon-brand"></use></svg>
+      <span>
+        <strong>GroundedChat</strong>
+        <small>plain multimodal baseline</small>
+      </span>
+    </a>
+    <span class="status-dot status-dot--warm" title="Local development"></span>
+  </div>
+
+  <form method="post" action="{% url 'chat:new_conversation' %}" class="new-chat-form" hx-post="{% url 'chat:new_conversation' %}" data-chat-action="new-chat">
+    {% csrf_token %}
+    <button class="object-button object-button--primary" type="submit">
+      <svg class="object-icon" aria-hidden="true"><use href="#icon-new-chat"></use></svg>
+      <span>New Chat</span>
+      <svg class="utility-icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+    </button>
+  </form>
+
+  <details class="sidebar-disclosure sidebar-disclosure--conversations" data-sidebar-section="conversations" open>
+    <summary class="sidebar-disclosure__summary">
+      <span>Conversations</span>
+      <span class="section-count">{{ conversations|length }}</span>
+      <svg class="utility-icon sidebar-disclosure__chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+    </summary>
+    <nav id="conversation-nav-region" class="conversation-nav" aria-label="Conversations" data-sidebar-scroll="conversations">
+      <ul class="conversation-list">
+        {% for item in conversations %}
+          {% include "chat/partials/conversation_row.html" with item=item is_archived=False %}
+        {% empty %}
+          <li><p class="muted-copy">Your local conversations will appear here.</p></li>
+        {% endfor %}
+      </ul>
+
+      {% if archived_conversations %}
+        <details class="archived-conversations"{% if conversation and conversation.archived_at %} open{% endif %}>
+          <summary>
+            <span>Archived</span>
+            <span class="section-count">{{ archived_conversations|length }}</span>
+          </summary>
+          <ul class="conversation-list conversation-list--archived">
+            {% for item in archived_conversations %}
+              {% include "chat/partials/conversation_row.html" with item=item is_archived=True %}
+            {% endfor %}
+          </ul>
+        </details>
+      {% endif %}
+    </nav>
+  </details>
+  {% if sidebar_error %}<p class="inline-notice inline-notice--error" role="alert">{{ sidebar_error }}</p>{% endif %}
+  {% include "knowledge/partials/knowledge_panel.html" %}
+
+  <div class="sidebar-footer">
+    <span>Day 1 · Gemini baseline</span>
+    <span class="footer-mark">v0.1</span>
+  </div>
+</aside>

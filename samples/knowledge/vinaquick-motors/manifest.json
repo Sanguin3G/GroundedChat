@@ -1,0 +1,17 @@
+{
+  "knowledge_base": {
+    "name": "VinaQuick Motors",
+    "slug": "vinaquick-motors",
+    "description": "Fictional Vietnamese EV and mobility manuals for technical retrieval experiments.",
+    "is_demo": true
+  },
+  "documents": [
+    {"filename": "00-company-product-overview.md", "title": "VinaQuick Motors — Company & Product Overview", "is_overview": true, "authority_rank": 20, "version": "2026.1", "effective_date": "2026-01-01", "office_scope": "Vietnam"},
+    {"filename": "01-vehicle-owner-guide.md", "title": "Vehicle Owner Guide", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-01-10", "office_scope": "Vietnam"},
+    {"filename": "02-battery-warranty.md", "title": "Vehicle & Battery Warranty Guide", "authority_rank": 40, "version": "2026.2", "effective_date": "2026-02-15", "office_scope": "Vietnam"},
+    {"filename": "03-charging-home-guide.md", "title": "Charging & Home Charger Guide", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-01-20", "office_scope": "Vietnam"},
+    {"filename": "04-service-roadside.md", "title": "Scheduled Service & Roadside Assistance Guide", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-01-25", "office_scope": "Vietnam"},
+    {"filename": "05-software-app-faq.md", "title": "Software & Mobile App FAQ", "authority_rank": 20, "version": "2026.1", "effective_date": "2026-02-01", "office_scope": "Vietnam"},
+    {"filename": "06-service-addendum.md", "title": "Warranty & Service Addendum", "authority_rank": 50, "version": "2026.3", "effective_date": "2026-03-05", "office_scope": "Vietnam"}
+  ]
+}

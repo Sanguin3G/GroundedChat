@@ -26,9 +26,13 @@ fixtures. The Django secret key is also local-only.
 - ad-hoc uploads: `data/media/`
 - future Chroma persistence: `data/chroma/`
 - attachment limit: 15 MB per file by default
+- knowledge document limit: 15 MB per document
+- embedding contract: `gemini-embedding-2` at 768 dimensions
+- Balanced, Strict, and Hybrid retrieval modes; `None` is General Gemini/RAG off
 
-All runtime data and `.env` are Git-ignored. No Day 1 product flow creates
-Chroma collections or calls Gemini Embedding 2.
+All runtime data and `.env` are Git-ignored. Chat attachments remain
+current-turn multimodal input; only knowledge documents are embedded and
+stored in Chroma.
 
 ## Checks and tests
 
@@ -43,6 +47,55 @@ uv run ruff format --check .
 The regular test suite uses a fake provider and makes no network calls or
 Gemini quota usage.
 
+Tests use deterministic fake embeddings and temporary Chroma locations. They
+must never query the real `data/chroma/` directory or Gemini.
+
+## Demo knowledge corpus
+
+The tracked fictional corpus lives under `samples/knowledge/`. It contains
+MacroSoft Vietnam, Sắm Đi Vietnam, and VinaQuick Motors. Seed it explicitly:
+
+```text
+uv run python manage.py seed_demo_knowledge
+uv run python manage.py seed_demo_knowledge --base macrosoft-vietnam
+```
+
+The command is synchronous and uses Gemini Embedding 2. It is never called by
+migrations, Django startup, or pytest. Re-running it skips ready documents;
+reindexing first removes that document's existing Chroma chunks.
+
+Exploration questions use one bounded `gemini-3.5-flash-lite` structured request
+from KnowledgeBase/document inventory and are cached on the KnowledgeBase.
+Normal page renders, New Chat, and Send do not regenerate them; Refresh
+suggestions is explicit. Grounded follow-up questions are part of the existing
+answer response, so they do not trigger a second post-answer call. Starter and
+follow-up generation must use fake providers in automated tests.
+
+The effective state hierarchy is:
+
+```text
+Knowledge Source=None -> General Gemini (mode N/A, Explore N/A)
+Knowledge Source=KB   -> Balanced / Strict / Hybrid
+                           Balanced or Hybrid may enable Explore
+                           Strict disables Explore
+```
+
+The Knowledge pane's expanded rows are transient Alpine/sessionStorage state,
+not the selected KnowledgeBase used for retrieval. Inspect
+`groundedchat:knowledge:expanded` when diagnosing expansion behavior.
+
+Conversation organization is local and unauthenticated. Pin and archive are
+reversible database state. Delete is permanent after confirmation and removes
+the conversation's local chat attachments, but never removes knowledge-base
+documents or Chroma collections. Archiving the currently open conversation
+opens the newest remaining active conversation, creating a blank one only if
+none remains.
+
+To reset one local demo base, first remove its documents through the UI or
+admin, then remove only its known Chroma collection under `data/chroma/` (or
+recreate the ignored `data/chroma/` directory). Do not delete the whole
+repository or use broad cleanup commands.
+
 ## Frontend
 
 Source is under `groundedchat/static/src/`; generated assets are under
@@ -54,18 +107,36 @@ npm run css:watch
 npm run js:watch
 ```
 
-HTMX handles HTML-returning server interactions. Alpine handles local state
-such as Process expansion, attachment chips, scrolling, drafts, focus,
+HTMX handles HTML-returning server interactions. Alpine coordinates local
+disclosure persistence, settings-drawer state, attachment chips, scrolling, drafts, focus,
 request feedback, and the system/dark/light theme choice. Ky remains
 intentionally deferred until a real structured JSON or streaming use case
 exists. The outer workbench should remain mounted; ordinary HTMX actions
 should target smaller regions rather than replacing `#app-shell`.
 
+Run Settings uses an explicit dirty-form save. Changing a control performs no
+network request; the local form compares its values with the last server-saved
+snapshot and enables the distinguished Save settings button only when needed.
+Blur updates the local status to `Unsaved changes`, while the submit response
+updates only the status, dependent knowledge controls, and composer summary.
+`hx-sync="this:queue last"` remains as a defensive request boundary. At widths below 1180px, open Run Settings from the
+conversation header to use the right-side drawer; Escape or the backdrop closes
+it and restores focus.
+
+The sidebar stores only transient disclosure state in sessionStorage:
+`groundedchat:sidebar:sections:v2` for Conversations/Knowledge and
+`groundedchat:conversation:<id>:process-open` for Process panels. Both top-level
+sidebar sections open by default, while each long list scrolls inside its own
+bounded region. Native details controls remain the source of truth for their
+open/closed state; the `:v2` key intentionally ignores the previous
+fully-collapsed default.
+
 For browser interaction verification, use Microsoft Edge with Playwright. The
-Day 1.75 browser checks use deterministic mocked responses and must not consume
-Gemini quota. Verify long-chat scrolling, Jump to latest, settings scroll
-preservation, draft restoration, Process expansion, and narrow viewport
-behavior. Keep temporary Playwright artifacts outside the repository.
+Day 1.75 and Day 2 browser checks use deterministic local/fake behavior where
+possible and must not consume Gemini quota. Verify long-chat scrolling, Jump
+to latest, settings scroll preservation, knowledge-base selection, citations,
+abstention, Process retrieval diagnostics, and narrow viewport behavior. Keep
+temporary Playwright artifacts outside the repository.
 
 ## Provider smoke checks
 
@@ -78,7 +149,9 @@ uv run python scripts/smoke_gemini.py --search
 
 The first command uses one Flash-Lite generation call and one Embedding 2
 call. The Search probe is a separate one-request capability check. Neither
-uses the 3.6 model and neither belongs in pytest or CI.
+uses the 3.6 model and neither belongs in pytest or CI. For a final local
+demo, use the seeded corpus and a small number of explicit Flash-Lite calls;
+do not loop over documents or retry quota failures.
 
 Inspect Codex manually with `codex --version` and `codex login status`; do not
 read or copy authentication tokens.

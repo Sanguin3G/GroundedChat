@@ -2,96 +2,19 @@
 <div
   id="app-shell"
   class="workbench-shell"
+  data-conversation-id="{{ conversation.pk }}"
   x-data="chatShell({ conversationId: {{ conversation.pk }} })"
   x-init="init()"
+  @keydown.escape.window="closeSettings()"
   @groundedchat-before-request.window="captureRequest($event)"
   @groundedchat-after-settle.window="settleRequest($event)"
   @groundedchat-request-result.window="handleRequestResult($event)"
+  @groundedchat:notify.window="notify($event.detail.message)"
 >
-  <aside id="conversation-sidebar-region" class="sidebar" aria-label="GroundedChat navigation">
-    <div class="brand-lockup">
-      <a class="brand-link" href="{% url 'chat:home' %}">
-        <svg class="object-icon object-icon--brand" aria-hidden="true"><use href="#icon-brand"></use></svg>
-        <span>
-          <strong>GroundedChat</strong>
-          <small>plain multimodal baseline</small>
-        </span>
-      </a>
-      <span class="status-dot status-dot--warm" title="Local development"></span>
-    </div>
-
-    <form method="post" action="{% url 'chat:new_conversation' %}" class="new-chat-form" hx-post="{% url 'chat:new_conversation' %}" data-chat-action="new-chat">
-      {% csrf_token %}
-      <button class="object-button object-button--primary" type="submit">
-        <svg class="object-icon" aria-hidden="true"><use href="#icon-new-chat"></use></svg>
-        <span>New Chat</span>
-        <svg class="utility-icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
-      </button>
-    </form>
-
-    <nav class="sidebar-section conversation-nav" aria-label="Conversations">
-      <div class="section-heading">
-        <span>Conversations</span>
-        <span class="section-count">{{ conversations|length }}</span>
-      </div>
-      <div class="conversation-list">
-        {% for item in conversations %}
-          <a
-            class="conversation-link{% if item.pk == conversation.pk %} is-active{% endif %}"
-            href="{% url 'chat:conversation' item.pk %}"
-            hx-get="{% url 'chat:conversation' item.pk %}"
-            hx-target="#conversation-region"
-            hx-swap="outerHTML"
-            hx-select="#conversation-region"
-            hx-select-oob="#conversation-sidebar-region:outerHTML,#settings-region:outerHTML"
-            hx-push-url="true"
-            data-chat-action="conversation"
-            data-conversation-id="{{ item.pk }}"
-            {% if item.pk == conversation.pk %}aria-current="page"{% endif %}
-          >
-            <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-conversations"></use></svg>
-            <span class="conversation-link__text">
-              <strong>{{ item.title }}</strong>
-              <small>{{ item.updated_at|date:"M j · H:i" }}</small>
-            </span>
-          </a>
-        {% empty %}
-          <p class="muted-copy">Your local conversations will appear here.</p>
-        {% endfor %}
-      </div>
-    </nav>
-
-    <section class="sidebar-section knowledge-nav" aria-labelledby="knowledge-heading">
-      <div class="section-heading" id="knowledge-heading">
-        <span>Knowledge</span>
-        <span class="section-badge">Day 2</span>
-      </div>
-      <div class="knowledge-placeholder">
-        <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-knowledge"></use></svg>
-        <div>
-          <strong>Reusable knowledge</strong>
-          <p>Upload, chunk, and retrieve documents in the next milestone.</p>
-        </div>
-      </div>
-    </section>
-
-    <div class="sidebar-footer">
-      <span>Day 1 · Gemini baseline</span>
-      <span class="footer-mark">v0.1</span>
-    </div>
-  </aside>
+  {% include "chat/partials/conversation_sidebar.html" %}
 
   <section id="conversation-region" class="conversation-panel" aria-label="Conversation workspace">
-    <header id="conversation-header-region" class="conversation-header">
-      <div>
-        <span class="eyebrow">Conversation</span>
-        <h1>{{ conversation.title }}</h1>
-      </div>
-      <div class="session-badge">
-        <span class="status-dot status-dot--good"></span>
-        <span>Local session</span>
-      </div>
-    </header>
+    {% include "chat/partials/conversation_header.html" %}
 
     <div id="chat-alert-region" aria-live="assertive">
       {% if error_message %}
@@ -103,7 +26,7 @@
     </div>
 
     <div class="conversation-stream">
-      <div id="message-scroll" class="message-scroll" aria-label="Conversation messages" aria-live="off" x-ref="messageScroll" @scroll.passive="handleScroll()">
+      <div id="message-scroll" class="message-scroll" data-conversation-id="{{ conversation.pk }}" aria-label="Conversation messages" aria-live="off" x-ref="messageScroll" @scroll.passive="handleScroll()">
         <div id="message-list">
       {% for message in conversation.messages.all %}
         {% if message.role == "user" %}
@@ -129,27 +52,46 @@
               <span class="assistant-label"><span class="assistant-spark"></span>GroundedChat</span>
               <time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"H:i" }}</time>
             </div>
-            <div class="assistant-message">
+            <div class="assistant-message" id="message-{{ message.pk }}">
               <div class="markdown-body" id="message-body-{{ message.pk }}">{{ message.content|markdown_safe }}</div>
+              {% with grounding=message.generation_metadata.grounding %}
+                {% if grounding.general_context_markdown %}
+                  <section class="general-context" aria-label="General context">
+                    <h2>General context</h2>
+                    <div class="markdown-body">{{ grounding.general_context_markdown|markdown_safe }}</div>
+                  </section>
+                {% endif %}
+              {% endwith %}
               <div class="message-actions">
                 <button class="quiet-button copy-button" type="button" data-copy-target="message-body-{{ message.pk }}">
                   <svg class="utility-icon" aria-hidden="true"><use href="#icon-copy"></use></svg>
                   <span>Copy</span>
                 </button>
               </div>
-              <div class="process-panel" x-data="processPanel()">
-                <button
+              {% with grounding=message.generation_metadata.grounding %}
+                {% if grounding.citations %}
+                  <div class="message-sources" aria-label="Knowledge sources">
+                    <span class="message-sources__label">Sources</span>
+                    {% for citation in grounding.citations %}
+                      {% for source in grounding.retained %}
+                        {% if source.evidence_id == citation %}
+                          <a class="source-link" href="#evidence-{{ message.pk }}-{{ source.evidence_id }}">[{{ citation }}] {{ source.title }}{% if source.page_number %} · p.{{ source.page_number }}{% endif %}</a>
+                        {% endif %}
+                      {% endfor %}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              {% endwith %}
+              <details class="process-panel" data-process-message-id="{{ message.pk }}">
+                <summary
                   class="process-toggle"
-                  type="button"
-                  @click="toggle()"
-                  :aria-expanded="open.toString()"
                   aria-controls="process-{{ message.pk }}"
                 >
                   <span class="process-toggle__label"><svg class="utility-icon" aria-hidden="true"><use href="#icon-pulse"></use></svg>Process</span>
                   <span class="process-toggle__summary">{{ message.generation_metadata.thinking_level|default:"Model default"|title }} · {{ message.generation_metadata.latency_ms|default:"—" }}ms</span>
-                  <svg class="utility-icon chevron" :class="{ 'is-open': open }" aria-hidden="true"><use href="#icon-chevron"></use></svg>
-                </button>
-                <div class="process-details" id="process-{{ message.pk }}" x-show="open" x-cloak>
+                  <svg class="utility-icon chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+                </summary>
+                <div class="process-details" id="process-{{ message.pk }}">
                   <div class="process-grid">
                     <section>
                       <h2>Reasoning summary</h2>
@@ -170,26 +112,70 @@
                     </section>
                     <section>
                       <h2>Grounding</h2>
-                      <p><span class="inline-status inline-status--muted">Knowledge</span> Not used · Day 2</p>
-                      <p><span class="inline-status inline-status--muted">Web</span> Off</p>
+                      {% with grounding=message.generation_metadata.grounding %}
+                        {% if grounding %}
+                          {% if grounding.retrieval_skipped %}
+                            <p><span class="inline-status inline-status--muted">Retrieval</span> Skipped — {{ grounding.retrieval_skipped|cut:"_" }}</p>
+                          {% else %}
+                            <p><span class="inline-status inline-status--good">Knowledge</span> {{ grounding.knowledge_base }}</p>
+                            <p><span class="inline-status inline-status--muted">Mode</span> {{ grounding.mode|default:grounding.strategy|title }}</p>
+                            <p><span class="inline-status {% if grounding.answer_status == 'insufficient' %}inline-status--warning{% else %}inline-status--good{% endif %}">Status</span> {{ grounding.answer_status|default:"insufficient"|title }}</p>
+                            <p><span class="inline-status inline-status--muted">Retrieval</span> {{ grounding.candidate_count }} candidates · {{ grounding.retained_count }} retained</p>
+                            <p><span class="inline-status inline-status--muted">Embedding</span> {{ grounding.embedding_model }} · {{ grounding.embedding_dimensions }}d</p>
+                          {% endif %}
+                        {% else %}
+                          <p><span class="inline-status inline-status--muted">Knowledge</span> None — General Gemini</p>
+                          <p><span class="inline-status inline-status--muted">Grounding</span> Off</p>
+                          <p><span class="inline-status inline-status--muted">Retrieval</span> Not used</p>
+                        {% endif %}
+                        <p><span class="inline-status inline-status--muted">Web</span> Off</p>
+                      {% endwith %}
                     </section>
                   </div>
+                  {% with grounding=message.generation_metadata.grounding %}
+                    {% if grounding.retained %}
+                      <div class="process-evidence">
+                        <h2>Retrieved evidence</h2>
+                        {% for source in grounding.retained %}
+                          <article class="evidence-row" id="evidence-{{ message.pk }}-{{ source.evidence_id }}">
+                            <div class="evidence-row__heading"><strong>{{ source.evidence_id }} · {{ source.title }}</strong><span>{{ source.similarity|floatformat:3 }} similarity</span></div>
+                            <small>{% if source.page_number %}p.{{ source.page_number }} · {% endif %}{{ source.original_filename }}</small>
+                            <p>{{ source.excerpt }}</p>
+                          </article>
+                        {% endfor %}
+                      </div>
+                    {% elif grounding.generation_skipped %}
+                      <div class="process-evidence process-evidence--abstained"><h2>Generation skipped</h2><p>The best retrieved evidence was below the configured relevance threshold.</p></div>
+                    {% endif %}
+                  {% endwith %}
                 </div>
-              </div>
+              </details>
             </div>
           </article>
         {% endif %}
       {% empty %}
+        {% if selected_knowledge_base and exploration_effective %}
+          <div id="exploration-region">
+            {% include "knowledge/partials/exploration_questions.html" %}
+          </div>
+        {% else %}
         <div class="empty-state">
           <div class="empty-state__mark"><svg class="object-icon object-icon--large" aria-hidden="true"><use href="#icon-brand"></use></svg></div>
-          <span class="eyebrow">Plain multimodal baseline</span>
-          <h2>Ask, attach, inspect.</h2>
-          <p>Send a question or attach a small image/PDF. GroundedChat keeps the response and its provider metadata visible without pretending that Day 1 is RAG.</p>
+          {% if selected_knowledge_base %}
+            <span class="eyebrow">Grounded workspace</span>
+            <h2>Ask the selected shelf.</h2>
+            <p>{{ selected_knowledge_base.name }} is active. Ask a question and GroundedChat will search only that knowledge base.</p>
+          {% else %}
+            <span class="eyebrow">Plain multimodal baseline</span>
+            <h2>Ask, attach, inspect.</h2>
+            <p>Send a question or attach a small image/PDF. GroundedChat keeps the response and its provider metadata visible without pretending that General Gemini is RAG.</p>
+          {% endif %}
           <div class="example-prompts" aria-label="Example prompts">
             <span>“Explain a concept in two paragraphs.”</span>
             <span>“What do you notice in this image?”</span>
           </div>
         </div>
+        {% endif %}
       {% endfor %}
         </div>
         <div id="message-bottom" aria-hidden="true"></div>
@@ -207,6 +193,10 @@
       </button>
     </div>
 
+    <div id="explore-next-region">
+      {% include "chat/partials/explore_next.html" %}
+    </div>
+
     <div id="composer-region" class="composer-dock">
       <form
         class="composer"
@@ -217,7 +207,7 @@
         hx-target="#message-list"
         hx-swap="outerHTML"
         hx-select="#message-list"
-        hx-select-oob="#conversation-sidebar-region:outerHTML,#conversation-header-region:outerHTML,#settings-region:outerHTML,#composer-settings:outerHTML,#chat-alert-region:outerHTML"
+         hx-select-oob="#conversation-nav-region:outerHTML,#conversation-header-region:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML"
         hx-encoding="multipart/form-data"
         hx-indicator="#generation-indicator"
         data-chat-action="send"
@@ -249,12 +239,8 @@
             <input id="attachments" name="attachments" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple x-ref="attachments" @change="selectFiles($event)">
             <span class="composer-hint">Images and PDFs stay attached to this turn</span>
           </div>
-          <div id="composer-settings" class="composer-submit-group">
-            <input id="composer-thinking-level" type="hidden" name="thinking_level" value="{{ conversation.thinking_level }}" x-ref="thinkingLevel">
-            <label class="visually-hidden" for="quick-model">Generation model</label>
-            <select id="quick-model" class="select-control select-control--compact" name="model">
-              {% for value, label in supported_models %}<option value="{{ value }}"{% if conversation.model == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-            </select>
+          <div id="composer-settings" class="composer-submit-group run-context-summary" aria-live="polite">
+            <span class="run-context-summary__text" title="Change this in Run Settings">{{ model_label|cut:"Gemini " }} · {{ thinking_label|cut:"Model " }} · {{ source_label }}{% if selected_knowledge_base %} · {{ strategy_label }}{% if exploration_effective %} · Explore{% endif %}{% endif %}</span>
             <button id="send-button" class="object-button object-button--send" type="submit">
               <span>Send</span>
               <svg class="utility-icon" aria-hidden="true"><use href="#icon-send"></use></svg>
@@ -263,11 +249,11 @@
         </div>
         <div id="generation-indicator" class="generation-indicator" role="status" aria-live="polite">Thinking…</div>
       </form>
-      <p class="composer-footnote">Plain Gemini generation · Knowledge retrieval begins Day 2 · Web off</p>
+      <p id="composer-footnote" class="composer-footnote">{% if selected_knowledge_base %}Grounded {{ selected_knowledge_base.name }} · {{ strategy_label }} retrieval{% if exploration_effective %} · knowledge exploration on{% endif %}{% else %}Plain Gemini generation · no knowledge retrieval{% endif %} · Web off</p>
     </div>
   </section>
 
-  <aside class="settings-panel" id="settings-region" aria-label="Run settings">
+  <aside class="settings-panel" id="settings-region" aria-label="Run settings" :class="{ 'is-open': settingsOpen }" :aria-hidden="(isCompact && !settingsOpen).toString()">
     <div class="settings-heading">
       <div>
         <span class="eyebrow">Workbench</span>
@@ -280,10 +266,12 @@
       method="post"
       action="{% url 'chat:update_settings' conversation.pk %}"
       hx-post="{% url 'chat:update_settings' conversation.pk %}"
-      hx-target="#settings-region"
+      hx-target="#settings-save-status"
       hx-swap="outerHTML"
-      hx-select="#settings-region"
-      hx-select-oob="#composer-settings:outerHTML,#chat-alert-region:outerHTML"
+      hx-select="#settings-save-status"
+      hx-select-oob="#settings-knowledge-controls:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML"
+      hx-trigger="submit"
+      hx-sync="this:queue last"
       data-chat-action="settings"
       data-conversation-id="{{ conversation.pk }}"
     >
@@ -304,7 +292,48 @@
         </select>
         <p class="field-note">Only a provider-returned reasoning summary may appear in Process.</p>
       </fieldset>
-      <button class="quiet-button quiet-button--save" type="submit">Save run settings</button>
+      <fieldset class="settings-group">
+        <legend>Knowledge</legend>
+        <label class="field-label" for="knowledge-source">Knowledge source</label>
+        <select id="knowledge-source" class="select-control" name="knowledge_base">
+          <option value="none"{% if not selected_knowledge_base %} selected{% endif %}>None — General Gemini</option>
+          {% for knowledge_base in knowledge_bases %}
+            <option value="{{ knowledge_base.pk }}"{% if selected_knowledge_base.pk == knowledge_base.pk %} selected{% endif %}>{{ knowledge_base.name }}</option>
+          {% endfor %}
+        </select>
+        <p class="field-note">None disables query embedding and retrieval. One selected base is searched in isolation.</p>
+      </fieldset>
+      <div id="settings-knowledge-controls">
+      {% if selected_knowledge_base %}
+      <fieldset class="settings-group">
+        <legend>Knowledge mode</legend>
+        <label class="field-label" for="rag-strategy">Mode</label>
+        <select id="rag-strategy" class="select-control" name="rag_strategy">
+          {% for value, label in rag_strategy_choices %}<option value="{{ value }}"{% if conversation.rag_strategy == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <p class="field-note">Balanced favors useful synthesis. Strict prefers strong evidence. Hybrid separates general context.</p>
+      </fieldset>
+      <fieldset class="settings-group exploration-setting">
+        <input type="hidden" name="exploration_enabled" value="">
+        <label class="checkbox-field" for="exploration-enabled">
+          <input id="exploration-enabled" type="checkbox" name="exploration_enabled" value="on"{% if exploration_effective %} checked{% endif %}{% if conversation.rag_strategy == 'strict' %} disabled{% endif %}>
+          <span><strong>Explore knowledge</strong><small data-exploration-hint>{% if conversation.rag_strategy == 'strict' %}Unavailable in Strict mode{% else %}Discover topics and suggested questions{% endif %}</small></span>
+        </label>
+      </fieldset>
+      {% else %}
+      <div class="settings-group general-mode-note">
+        <span class="inline-status inline-status--muted">General mode</span>
+        <p class="field-note">No knowledge base is being used. RAG mode and Explore are inactive.</p>
+      </div>
+      {% endif %}
+      </div>
+      <div class="settings-save-row">
+        <div id="settings-save-status" class="settings-save-status" role="status" aria-live="polite">{{ settings_status|default:"Saved" }}</div>
+        <button id="save-settings-button" class="object-button object-button--settings-save" type="submit" data-settings-save disabled aria-disabled="true">
+          <svg class="utility-icon" aria-hidden="true"><use href="#icon-save"></use></svg>
+          <span>Save settings</span>
+        </button>
+      </div>
     </form>
 
     <section class="settings-group theme-group" aria-labelledby="theme-heading">
@@ -318,17 +347,18 @@
     </section>
 
     <section class="settings-group status-group" aria-labelledby="capability-heading">
-      <div class="legend-row"><h3 id="capability-heading">Capabilities</h3><span class="setting-note">Day 1</span></div>
-      <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Knowledge</strong><small>Not available yet · Day 2</small></span></div>
-      <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Google Search</strong><small>Off · not part of this baseline</small></span></div>
+      <div class="legend-row"><h3 id="capability-heading">Capabilities</h3><span class="setting-note">Day 2</span></div>
+      <div class="capability-row"><span class="status-dot {% if selected_knowledge_base %}status-dot--good{% else %}status-dot--muted{% endif %}"></span><span><strong>Knowledge</strong><small>{% if selected_knowledge_base %}{{ selected_knowledge_base.name }} · {{ strategy_label }}{% else %}None — General Gemini · grounding off{% endif %}</small></span></div>
+      <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Google Search</strong><small>Off · controlled RAG baseline</small></span></div>
       <div class="capability-row"><span class="status-dot status-dot--good"></span><span><strong>Process metadata</strong><small>Provider response only</small></span></div>
     </section>
 
     <section class="settings-note-block">
-      <span class="eyebrow">Baseline boundary</span>
-      <p>Attachments are immediate Gemini context. They are not chunked, embedded, indexed, or retrieved.</p>
+      <span class="eyebrow">Grounding boundary</span>
+      <p>Chat attachments are immediate Gemini context. Knowledge documents are extracted, embedded, and retrieved only from the selected base.</p>
     </section>
   </aside>
+  <button class="settings-drawer-backdrop" type="button" x-show="isCompact && settingsOpen" x-cloak @click="closeSettings()" aria-label="Close Run Settings"></button>
   <div id="notification-region" class="notification-region" x-show="notification.message" x-cloak role="status" aria-live="polite">
     <span x-text="notification.message"></span>
   </div>

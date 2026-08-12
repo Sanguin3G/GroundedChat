@@ -22,4 +22,29 @@ urlpatterns = [
         views.send_message_view,
         name="send_message",
     ),
+    path(
+        "conversation/<int:conversation_id>/pin/",
+        views.toggle_pin,
+        name="toggle_pin",
+    ),
+    path(
+        "conversation/<int:conversation_id>/archive/",
+        views.archive,
+        name="archive",
+    ),
+    path(
+        "conversation/<int:conversation_id>/restore/",
+        views.restore,
+        name="restore",
+    ),
+    path(
+        "conversation/<int:conversation_id>/delete/",
+        views.delete,
+        name="delete",
+    ),
+    path(
+        "conversation/<int:conversation_id>/rename/",
+        views.rename,
+        name="rename",
+    ),
 ]

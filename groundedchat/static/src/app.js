@@ -2,6 +2,9 @@ import Alpine from "alpinejs";
 import htmx from "htmx.org";
 
 const THEME_KEY = "groundedchat-theme";
+const KNOWLEDGE_EXPANDED_KEY = "groundedchat:knowledge:expanded";
+const SIDEBAR_STATE_KEY = "groundedchat:sidebar:sections:v2";
+const PROCESS_STATE_KEY_PREFIX = "groundedchat:conversation:";
 const DRAFT_KEY_PREFIX = "groundedchat:conversation:";
 const SCROLL_KEY_SUFFIX = ":scroll";
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
@@ -16,6 +19,79 @@ let activeHtmxRequest = null;
 
 function requestAction(element) {
   return element?.dataset?.chatAction || activeHtmxRequest?.action || "unknown";
+}
+
+function settingsSignature(form) {
+  return [...new FormData(form).entries()]
+    .filter(([name]) => name !== "csrfmiddlewaretoken")
+    .map(([name, value]) => `${name}=${typeof value === "string" ? value : value.name}`)
+    .sort()
+    .join("&");
+}
+
+function settingsSaveButton(form) {
+  return form.querySelector("[data-settings-save]");
+}
+
+function settingsStatus(form) {
+  return form.querySelector("#settings-save-status");
+}
+
+function syncExplorationControl(form) {
+  const strategy = form.querySelector("#rag-strategy");
+  const checkbox = form.querySelector("#exploration-enabled");
+  const hint = form.querySelector("[data-exploration-hint]");
+  if (!strategy || !checkbox) return;
+
+  const explorationAvailable = ["balanced", "hybrid"].includes(strategy.value);
+  if (!explorationAvailable) {
+    checkbox.checked = false;
+  }
+  checkbox.disabled = !explorationAvailable;
+  checkbox.setAttribute("aria-disabled", String(!explorationAvailable));
+  if (hint) {
+    hint.textContent = explorationAvailable
+      ? "Discover topics and suggested questions"
+      : "Unavailable in Strict mode";
+  }
+}
+
+function syncSettingsDirty(form, { updateStatus = false } = {}) {
+  if (!(form instanceof HTMLFormElement)) return false;
+
+  if (!Object.hasOwn(form.dataset, "settingsInitial")) {
+    form.dataset.settingsInitial = settingsSignature(form);
+  }
+
+  const dirty = settingsSignature(form) !== form.dataset.settingsInitial;
+  const requestActive = form.dataset.settingsRequestActive === "true";
+  const button = settingsSaveButton(form);
+  const status = settingsStatus(form);
+
+  form.dataset.settingsDirty = String(dirty);
+  form.classList.toggle("is-dirty", dirty);
+  if (button) {
+    button.disabled = !dirty || requestActive;
+    button.setAttribute("aria-disabled", String(!dirty || requestActive));
+  }
+  if (updateStatus && status && !requestActive) {
+    status.textContent = dirty ? "Unsaved changes" : "Saved";
+  }
+  return dirty;
+}
+
+function initializeSettingsForms() {
+  document.querySelectorAll('form[data-chat-action="settings"]').forEach((form) => {
+    syncExplorationControl(form);
+    syncSettingsDirty(form);
+  });
+}
+
+function restoreHtmxControls(element) {
+  element.querySelectorAll("[data-chat-was-enabled]").forEach((control) => {
+    control.disabled = control.dataset.chatWasEnabled !== "false" ? false : true;
+    delete control.dataset.chatWasEnabled;
+  });
 }
 
 function themeSwitcher() {
@@ -44,15 +120,26 @@ function chatShell(config = {}) {
     conversationId: String(config.conversationId || ""),
     showJumpToLatest: false,
     hasNewResponse: false,
+    settingsOpen: false,
+    isCompact: false,
+    settingsTrigger: null,
     notification: { message: "" },
     pendingRequest: null,
     notificationTimer: null,
 
     init() {
+      this.updateCompactMode();
+      this.resizeHandler = () => this.updateCompactMode();
+      window.addEventListener("resize", this.resizeHandler, { passive: true });
       this.$nextTick(() => {
         this.restoreScrollPosition();
         this.updateScrollState();
       });
+    },
+
+    updateCompactMode() {
+      this.isCompact = window.matchMedia("(max-width: 1180px)").matches;
+      if (!this.isCompact) this.settingsOpen = false;
     },
 
     get scrollElement() {
@@ -100,8 +187,8 @@ function chatShell(config = {}) {
       if (!this.pendingRequest || this.pendingRequest.action !== detail.action) return;
 
       this.pendingRequest.result = detail.result;
-      if (detail.action === "settings" && detail.result === "success") {
-        this.notify("Run settings saved");
+      if (detail.action === "conversation-lifecycle" && detail.result === "success") {
+        this.notify("Conversation updated");
       }
       if (detail.action === "send" && detail.result === "error") {
         this.notify("The request could not be completed");
@@ -139,6 +226,24 @@ function chatShell(config = {}) {
       if (originalFocusId && originalFocusId !== "prompt" && originalFocusId !== "send-button") return;
       const prompt = document.getElementById("prompt");
       if (prompt) prompt.focus({ preventScroll: true });
+    },
+
+    toggleSettings() {
+      this.settingsTrigger = document.activeElement;
+      this.settingsOpen = !this.settingsOpen;
+      this.$nextTick(() => {
+        if (this.settingsOpen) {
+          document.getElementById("settings-model")?.focus({ preventScroll: true });
+        } else {
+          this.settingsTrigger?.focus?.({ preventScroll: true });
+        }
+      });
+    },
+
+    closeSettings() {
+      if (!this.settingsOpen) return;
+      this.settingsOpen = false;
+      this.$nextTick(() => this.settingsTrigger?.focus?.({ preventScroll: true }));
     },
 
     restoreFocus(focusId) {
@@ -223,9 +328,6 @@ function composerState(config = {}) {
     },
 
     prepareSubmit() {
-      const thinkingSelect = document.querySelector("#thinking-level");
-      const thinkingInput = this.$refs.thinkingLevel;
-      if (thinkingSelect && thinkingInput) thinkingInput.value = thinkingSelect.value;
       this.saveDraft();
     },
 
@@ -302,25 +404,93 @@ function composerState(config = {}) {
   };
 }
 
-function processPanel() {
+function knowledgeAccordion() {
   return {
-    open: false,
+    restoring: false,
 
-    toggle() {
-      const scroll = document.querySelector("#message-scroll");
-      const previousTop = scroll?.scrollTop || 0;
-      this.open = !this.open;
+    init() {
+      this.restore();
+    },
+
+    get stored() {
+      try {
+        return JSON.parse(sessionStorage.getItem(KNOWLEDGE_EXPANDED_KEY) || "{}");
+      } catch {
+        return {};
+      }
+    },
+
+    set stored(value) {
+      sessionStorage.setItem(KNOWLEDGE_EXPANDED_KEY, JSON.stringify(value));
+    },
+
+    restore() {
+      this.restoring = true;
+      const expanded = this.stored;
+      this.$root.querySelectorAll("details[data-knowledge-id]").forEach((item) => {
+        item.open = expanded[String(item.dataset.knowledgeId)] === true;
+      });
       this.$nextTick(() => {
-        if (!scroll) return;
-        requestAnimationFrame(() => {
-          scroll.scrollTop = previousTop;
-          requestAnimationFrame(() => {
-            scroll.scrollTop = previousTop;
-          });
-        });
+        this.restoring = false;
       });
     },
+
+    persist(event) {
+      if (this.restoring || !event.target.matches("details[data-knowledge-id]")) return;
+      const expanded = this.stored;
+      expanded[event.target.dataset.knowledgeId] = event.target.open;
+      this.stored = expanded;
+    },
   };
+}
+
+function readSessionObject(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function writeSessionObject(key, value) {
+  sessionStorage.setItem(key, JSON.stringify(value));
+}
+
+function conversationProcessKey() {
+  const conversationId = document.querySelector("#message-scroll")?.dataset.conversationId;
+  return `${PROCESS_STATE_KEY_PREFIX}${conversationId || "unknown"}:process-open`;
+}
+
+function restoreProcessState() {
+  const openMessages = readSessionObject(conversationProcessKey());
+  document.querySelectorAll("details[data-process-message-id]").forEach((details) => {
+    details.open = openMessages[String(details.dataset.processMessageId)] === true;
+  });
+}
+
+function restoreSidebarState() {
+  const stored = readSessionObject(SIDEBAR_STATE_KEY);
+  document.querySelectorAll("details[data-sidebar-section]").forEach((details) => {
+    const section = details.dataset.sidebarSection;
+    if (Object.prototype.hasOwnProperty.call(stored, section)) details.open = stored[section] === true;
+  });
+}
+
+function persistDisclosureState(event) {
+  const details = event.target;
+  if (!(details instanceof HTMLDetailsElement)) return;
+
+  if (details.matches("details[data-process-message-id]")) {
+    const state = readSessionObject(conversationProcessKey());
+    state[String(details.dataset.processMessageId)] = details.open;
+    writeSessionObject(conversationProcessKey(), state);
+  }
+
+  if (details.matches("details[data-sidebar-section]")) {
+    const state = readSessionObject(SIDEBAR_STATE_KEY);
+    state[details.dataset.sidebarSection] = details.open;
+    writeSessionObject(SIDEBAR_STATE_KEY, state);
+  }
 }
 
 window.Alpine = Alpine;
@@ -328,7 +498,26 @@ window.htmx = htmx;
 window.themeSwitcher = themeSwitcher;
 window.chatShell = chatShell;
 window.composerState = composerState;
-window.processPanel = processPanel;
+window.knowledgeAccordion = knowledgeAccordion;
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-explore-question]");
+  if (!button) return;
+  const prompt = document.getElementById("prompt");
+  if (!prompt) return;
+  if (prompt.value.trim()) {
+    window.dispatchEvent(
+      new CustomEvent("groundedchat:notify", {
+        detail: { message: "Composer already contains a draft." },
+      }),
+    );
+    prompt.focus({ preventScroll: true });
+    return;
+  }
+  prompt.value = button.dataset.exploreQuestion || button.textContent.trim();
+  prompt.dispatchEvent(new Event("input", { bubbles: true }));
+  prompt.focus({ preventScroll: true });
+});
 
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-copy-target]");
@@ -350,10 +539,35 @@ document.addEventListener("click", async (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+    const form = event.target.closest?.('form[data-chat-action="settings"]');
+    if (form && form.dataset.settingsDirty === "true" && form.dataset.settingsRequestActive !== "true") {
+      event.preventDefault();
+      form.requestSubmit(settingsSaveButton(form));
+      return;
+    }
+  }
+
   if (!(event.target instanceof HTMLTextAreaElement)) return;
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
     event.target.form?.requestSubmit();
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const form = event.target.closest?.('form[data-chat-action="settings"]');
+  if (form) {
+    syncExplorationControl(form);
+    syncSettingsDirty(form, { updateStatus: true });
+  }
+});
+
+document.addEventListener("focusout", (event) => {
+  const form = event.target.closest?.('form[data-chat-action="settings"]');
+  if (form) {
+    syncExplorationControl(form);
+    syncSettingsDirty(form, { updateStatus: true });
   }
 });
 
@@ -366,10 +580,22 @@ document.addEventListener("htmx:beforeRequest", (event) => {
     conversationId: element.dataset.conversationId || "",
   };
   element.classList.add("is-submitting");
-  element.querySelectorAll("button, select, textarea, input[type=file]").forEach((control) => {
-    control.dataset.chatWasEnabled = control.disabled ? "false" : "true";
-    control.disabled = true;
-  });
+  if (element.dataset.chatAction === "settings") {
+    element.dataset.settingsRequestActive = "true";
+    element.dataset.settingsRequestSignature = settingsSignature(element);
+    element.setAttribute("aria-busy", "true");
+    const status = settingsStatus(element);
+    if (status) status.textContent = "Saving…";
+    element.querySelectorAll("select, input:not([type='hidden']), button[data-settings-save]").forEach((control) => {
+      control.dataset.chatWasEnabled = control.disabled ? "false" : "true";
+      control.disabled = true;
+    });
+  } else {
+    element.querySelectorAll("button, select, textarea, input[type=file]").forEach((control) => {
+      control.dataset.chatWasEnabled = control.disabled ? "false" : "true";
+      control.disabled = true;
+    });
+  }
   window.dispatchEvent(new CustomEvent("groundedchat-before-request", {
     detail: { element },
   }));
@@ -380,14 +606,28 @@ document.addEventListener("htmx:afterRequest", (event) => {
   if (!(element instanceof HTMLElement)) return;
 
   element.classList.remove("is-submitting");
-  element.querySelectorAll("[data-chat-was-enabled]").forEach((control) => {
-    control.disabled = control.dataset.chatWasEnabled !== "false" ? false : true;
-    delete control.dataset.chatWasEnabled;
-  });
-
   const action = requestAction(element);
   const headerResult = event.detail.xhr?.getResponseHeader("X-GroundedChat-Result");
   const result = headerResult || (event.detail.successful ? "success" : "error");
+  if (action === "settings") {
+    const pendingSignature = element.dataset.settingsRequestSignature || settingsSignature(element);
+    restoreHtmxControls(element);
+    element.removeAttribute("aria-busy");
+    element.dataset.settingsRequestActive = "false";
+    if (result === "success") {
+      element.dataset.settingsInitial = pendingSignature;
+      const status = settingsStatus(element);
+      if (status) status.textContent = "Saved";
+    } else {
+      const status = settingsStatus(element);
+      if (status) status.textContent = "Unable to save";
+    }
+    delete element.dataset.settingsRequestSignature;
+    syncSettingsDirty(element);
+  } else {
+    restoreHtmxControls(element);
+  }
+
   const detail = {
     action,
     conversationId: element.dataset.conversationId || activeHtmxRequest?.conversationId || "",
@@ -406,6 +646,9 @@ document.addEventListener("htmx:afterSettle", (event) => {
   const element = event.detail.elt;
   if (!(element instanceof HTMLElement)) return;
   const action = requestAction(element);
+  initializeSettingsForms();
+  restoreSidebarState();
+  restoreProcessState();
   window.dispatchEvent(new CustomEvent("groundedchat-after-settle", {
     detail: {
       action,
@@ -415,4 +658,22 @@ document.addEventListener("htmx:afterSettle", (event) => {
   activeHtmxRequest = null;
 });
 
+document.addEventListener("toggle", persistDisclosureState, true);
+
+window.addEventListener("groundedchat:conversation-renamed", (event) => {
+  const detail = event.detail || {};
+  const appShell = document.getElementById("app-shell");
+  const activeConversationId = appShell?.dataset?.conversationId || "";
+  const header = document.getElementById("conversation-header-title");
+  if (header && String(detail.conversationId) === activeConversationId) {
+    header.textContent = detail.title;
+  }
+  if (String(detail.conversationId) === activeConversationId) {
+    document.title = `${detail.title} · GroundedChat`;
+  }
+});
+
+restoreSidebarState();
+restoreProcessState();
+initializeSettingsForms();
 Alpine.start();

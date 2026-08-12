@@ -33,8 +33,8 @@ technology in architecture or scope documents is not necessarily available.
 - Django and Django Templates
 - HTMX, Alpine.js, and Tailwind CSS
 - SQLite for normal relational application data
-- local Chroma for future vectorized knowledge
-- LangChain as explicit future RAG plumbing
+- local persistent Chroma for vectorized knowledge
+- LangChain as explicit RAG plumbing
 - Gemini Developer API through `google-genai`
 
 Node.js is frontend build tooling only. There is no Node backend or SPA.
@@ -44,7 +44,8 @@ Node.js is frontend build tooling only. There is no Node backend or SPA.
 - Gemini is the primary provider.
 - `gemini-3.5-flash-lite` is the development default.
 - `gemini-3.6-flash` is an explicit, conserved demo choice.
-- `gemini-embedding-2` at 768 dimensions is the future index invariant.
+- `gemini-embedding-2` at 768 dimensions is the index contract; changing it
+  requires re-indexing.
 - Google Search is optional, explicit, and off for controlled RAG evaluation.
 - Codex/ChatGPT authentication is a deferred backup-provider experiment.
 
@@ -79,12 +80,22 @@ canonical conversation/message store.
 Keep forms semantic, CSRF-protected, server-validated, and usable without
 JavaScript where practical.
 
+Conversation organization uses persistent pinning and reversible archiving.
+Pinned active conversations sort first. Archived conversations are hidden
+from the active list until restored. Conversation deletion is permanent after
+confirmation and must remove local chat attachments without affecting
+knowledge-base data or Chroma.
+
 ## Data ownership
 
 - `data/db.sqlite3` stores normal application state.
 - `data/media/` stores local development uploads.
-- `data/chroma/` will store future vectorized knowledge chunks.
+- `data/chroma/` stores vectorized knowledge chunks and is ignored runtime data.
+- SQLite stores knowledge-base/document metadata; Chroma stores vectors/chunks.
 - Ad-hoc attachments and reusable knowledge ingestion are different flows.
+- A conversation selects exactly one knowledge base or `None`.
+- A selected knowledge base must never silently fall back to general Gemini
+  when evidence is weak; it abstains.
 - Use public, synthetic, or personally owned homework material only.
 
 ## AI/RAG rule
@@ -96,6 +107,19 @@ Keep the educational flow visible:
 LangChain may provide plumbing but must not hide the important behavior.
 Never expose or claim to expose raw hidden chain-of-thought. Only provider-
 returned safe reasoning summaries may be displayed.
+
+Automated tests use fake generation/embedding providers and temporary Chroma;
+they never consume Gemini quota.
+
+## Knowledge mode rules
+
+- Knowledge Source is the top-level switch. `None` means General Gemini/RAG
+  off; Balanced, Strict, Hybrid, and Explore only apply with a selected base.
+- Strict disables Explore. Hybrid may add general-domain explanation but never
+  unsupported company-specific facts or facts borrowed from real namesakes.
+- KnowledgeBase selection and Knowledge-pane expansion are separate state.
+- Cached Gemini exploration suggestions must not regenerate on ordinary page
+  render, New Chat, or Send. Automated tests remain quota-free.
 
 ## Change discipline
 

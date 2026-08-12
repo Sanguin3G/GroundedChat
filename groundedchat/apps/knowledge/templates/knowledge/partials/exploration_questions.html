@@ -1,0 +1,33 @@
+{% if selected_knowledge_base and exploration_effective %}
+  {% if exploration_error %}<p class="inline-notice inline-notice--error" role="alert">{{ exploration_error }}</p>{% endif %}
+  {% if starter_questions %}
+    <div class="empty-state exploration-empty-state">
+      <div class="empty-state__mark"><svg class="object-icon object-icon--large" aria-hidden="true"><use href="#icon-knowledge"></use></svg></div>
+      <span class="eyebrow">Knowledge exploration</span>
+      <h2>Open the reference shelf.</h2>
+      <p>{{ selected_knowledge_base.name }} · {{ selected_knowledge_base.documents.count }} indexed document{{ selected_knowledge_base.documents.count|pluralize }}.</p>
+      <div class="exploration-question-list" aria-label="Starter questions">
+        {% for question in starter_questions %}
+          <button type="button" class="explore-question" data-explore-question="{{ question }}">› {{ question }}</button>
+        {% endfor %}
+      </div>
+      <form method="post" action="{% url 'knowledge:generate_starter_questions' selected_knowledge_base.pk %}" hx-post="{% url 'knowledge:generate_starter_questions' selected_knowledge_base.pk %}" hx-target="#exploration-region" hx-swap="outerHTML" hx-indicator="#starter-question-indicator">
+        {% csrf_token %}
+        <button class="quiet-button" type="submit">Refresh suggestions</button>
+        <span id="starter-question-indicator" class="knowledge-indicator" role="status">Finding things to explore…</span>
+      </form>
+    </div>
+  {% else %}
+    <div class="empty-state exploration-empty-state">
+      <div class="empty-state__mark"><svg class="object-icon object-icon--large" aria-hidden="true"><use href="#icon-knowledge"></use></svg></div>
+      <span class="eyebrow">Knowledge exploration</span>
+      <h2>Find a useful starting point.</h2>
+      <p>Generate a few questions from {{ selected_knowledge_base.name }}'s indexed material.</p>
+      <form method="post" action="{% url 'knowledge:generate_starter_questions' selected_knowledge_base.pk %}" hx-post="{% url 'knowledge:generate_starter_questions' selected_knowledge_base.pk %}" hx-target="#exploration-region" hx-swap="outerHTML" hx-indicator="#starter-question-indicator">
+        {% csrf_token %}
+        <button class="quiet-button" type="submit">Find things to explore</button>
+        <span id="starter-question-indicator" class="knowledge-indicator" role="status">Finding things to explore…</span>
+      </form>
+    </div>
+  {% endif %}
+{% endif %}

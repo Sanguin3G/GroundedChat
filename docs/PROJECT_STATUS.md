@@ -2,107 +2,163 @@
 
 ## Last verified
 
-2026-08-11. Day 1.75 interaction foundation, Django checks, migration drift,
-15 quota-free tests, Ruff, frontend build, and Microsoft Edge Playwright
-verification were completed. Gemini credentials were not printed or used by
-the browser regression tests.
+2026-08-12. Python 3.14.5, Django checks, migrations, 41 quota-free tests,
+Ruff, frontend build, seeded fictional knowledge corpora, real Gemini
+Embedding 2 indexing, a real Flash-Lite grounded answer, and Microsoft Edge
+browser verification were run. Credentials were not printed or stored in
+source, tests, HTML, screenshots, or metadata.
 
 ## Current milestone
 
-Day 1.75 — server-rendered chat interaction foundation and QoL.
+Day 2.5 — RAG behavior refinement, knowledge exploration, and conversation
+QoL after the verified Day 2 RAG milestone.
+
+## Day 2.5 implemented
+
+- Knowledge Source is the top-level state: `None` is General Gemini/RAG off;
+  a selected KnowledgeBase activates Balanced, Strict, or Hybrid.
+- Balanced is the default knowledge mode, Strict disables Explore, and Hybrid
+  separates general-domain context from evidence-backed fictional company facts.
+- Server normalization prevents `None + mode`, `None + Explore`, and
+  `Strict + Explore` from affecting generation.
+- Answer metadata now distinguishes supported, partial, contradicted, and
+  insufficient outcomes; social turns skip retrieval conservatively.
+- Explore starter questions are generated from bounded KnowledgeBase inventory,
+  cached per KnowledgeBase, and inserted into the composer without auto-send.
+  Explore-next questions are returned in the same grounded generation call.
+- Conversations support custom rename protection, and Knowledge accordion
+  expansion is separate transient sessionStorage state rather than source
+  selection. Send and New Chat no longer force the first row open.
+
+## Workbench interaction refinement
+
+- Process panels now use native message-scoped disclosures; replies do not
+  expand historical Process details unexpectedly.
+- Run Settings uses a local dirty snapshot and a distinguished explicit Save
+  settings button. Settings changes no longer trigger per-control requests or
+  replace the message list/settings pane; successful saves still update only
+  targeted fragments.
+- Medium and narrow layouts expose Run Settings through a right-side drawer.
+- Conversations and Knowledge are independently collapsible and open by default
+  with proportional bounded regions; their long lists scroll internally without
+  overlapping each other or the sidebar footer. Pin and Send controls use
+  dedicated tactile SVG icons.
 
 ## Implemented
 
-- Cookiecutter-inspired first-party package under `groundedchat/`.
-- `groundedchat.apps.chat` and `groundedchat.apps.knowledge` feature boundaries.
-- Shared templates/static moved beneath `groundedchat/`.
-- SQLite moved to `data/db.sqlite3`; local uploads use `data/media/`.
-- `Conversation`, `Message`, and `MessageAttachment` models with migration.
-- Multiple local conversations, switching, local titles, and persisted settings.
-- Small `GenerationProvider` contract and direct `GeminiGenerationProvider`.
-- Explicit Flash-Lite/3.6 model selection and default/minimal/low/medium/high thinking choices.
-- Provider-returned thought-summary handling without claiming to show hidden chain-of-thought.
-- Text, PNG, JPEG, WEBP, and PDF ad-hoc attachments with a 15 MB per-file limit.
-- Safe server-side Markdown rendering with arbitrary HTML/unsafe links removed.
-- Three-pane workbench, Process panel, loading/error states, and system/dark/light theme control.
-- HTMX server interactions and Alpine local UI state; Ky remains deferred.
-- Stable workbench/message/composer/settings region boundaries for targeted HTMX updates.
-- Smart Latest scrolling, Jump to latest, stable message anchors, and viewport preservation.
-- Alpine chat/composer coordination for focus, request state, textarea resizing, attachment chips, and per-conversation drafts.
-- Narrow HTMX selection/OOB updates without routine whole-workbench replacement.
-- Conversation navigation with HTMX URL/history attributes and synchronized sidebar/settings regions.
-- Client-side attachment size/type checks matching the 15 MB server limit, with Edge verification of chip display and removal.
-- Edge Playwright regression verification with deterministic mocked message responses and inspected screenshots.
-- Quota-free fake-provider tests and updated engineering documentation.
+- Python 3.14 + uv project foundation and Django feature packages.
+- `groundedchat.apps.chat` and `groundedchat.apps.knowledge` boundaries.
+- Persistent `KnowledgeBase` and `KnowledgeDocument` metadata models.
+- Nullable conversation knowledge-base selection; `None` is General Gemini and
+  selected bases use Balanced, Strict, or Hybrid.
+- PDF, TXT, and Markdown extraction with conservative normalization.
+- Page-aware PDF extraction and useful empty/scanned-PDF failure messages.
+- LangChain recursive character chunking with a 1000-character / 150-character-overlap baseline.
+- SHA-256 duplicate handling within a knowledge base.
+- Synchronous indexing with safe failure cleanup, reindex, and document deletion.
+- Direct Gemini Embedding 2 adapter with an explicit 768-dimensional contract.
+- Persistent Chroma under `data/chroma/`, one isolated cosine collection per knowledge base.
+- Collection metadata validation for knowledge-base identity, embedding model, dimensions, metric, and schema.
+- Mode-aware similarity retrieval with Balanced synthesis, Strict evidence
+  gating, Hybrid provenance, and simple diversity selection.
+- Configurable mode-specific relevance thresholds; Day 3 evaluation remains
+  responsible for calibration.
+- Structured grounded Gemini output with evidence IDs and citation validation.
+- Evidence-based abstention; selected knowledge bases never silently fall back to general Gemini.
+- Retrieval metadata, source excerpts, scores, counts, and embedding contract in the Process panel.
+- Three tracked fictional Vietnam-focused demo corpora:
+  - MacroSoft Vietnam: 11 documents, 12 chunks.
+  - Sắm Đi Vietnam: 6 documents, 6 chunks.
+  - VinaQuick Motors: 6 documents, 6 chunks.
+- Explicit `uv run python manage.py seed_demo_knowledge` command; no indexing on startup or migration.
+- Run Settings is the only editable model/thinking/source/mode/Explore control;
+  the composer summary is read-only and reflects effective behavior.
+- Narrow HTMX/OOB knowledge-panel synchronization without replacing the workbench.
+- Quota-free fake-provider, fake-embedding, temporary-Chroma, citation, abstention, isolation, and ingestion tests.
+- Existing Day 1.75 interaction foundation preserved: stable workbench, Smart Latest, Jump to latest, drafts, focus, loading states, and targeted HTMX.
+- Persistent conversation pinning, reversible archiving, archived-sidebar access,
+  and confirmed permanent deletion of chat data/attachments.
 
 ## External provider status
 
 ### Gemini
 
-- Safe local `GEMINI_API_KEY` detected: YES (presence only; value not printed).
-- Flash-Lite text smoke: PASS.
-- Flash-Lite thought-summary probe: PASS request; NOT RETURNED by provider.
-- Flash-Lite image smoke: PASS.
-- Flash-Lite PDF smoke: PASS.
-- Gemini 3.6 explicit demo smoke: PASS; one request.
-- Day 1 real Gemini generation calls: approximately 5.
-- Search grounding: unavailable from the recorded Day 0.5 probe (429 `RESOURCE_EXHAUSTED`);
-  no Day 1 Search call was made.
+- `GEMINI_API_KEY` detected locally: YES (presence only; value not printed).
+- Flash-Lite generation smoke: PASS — one request.
+- Embedding 2 @ 768 smoke: PASS — one request.
+- Final fictional corpus indexing: PASS — 23 documents indexed in isolated collections.
+- Real grounded Flash-Lite answer: PASS — one request against MacroSoft Vietnam.
+- Cross-base abstention probe: PASS after threshold calibration; no final provider generation was needed for the weak-evidence path.
+- Search grounding: NOT RUN during Day 2; the prior Day 0.5 probe was unavailable with 429 `RESOURCE_EXHAUSTED`.
+- Gemini 3.6 requests during Day 2: 0.
+
+During implementation, one initial multi-text embedding request exposed the
+current SDK batch shape, and one Chroma NumPy conversion bug was found through
+real verification and fixed. These were development diagnostics, not product
+features.
 
 ### Codex
 
-- CLI available and logged in using ChatGPT.
+- CLI available and logged in using ChatGPT, based on the prior safe status inspection.
 - Tokens inspected or copied: NO.
 - Codex provider: not implemented.
 
 ## Not implemented yet
 
-- Knowledge upload and document ingestion.
-- Extraction, chunking, Embedding 2 product calls, Chroma indexing, or retrieval.
-- RAG, knowledge citations, reranking, hallucination controls, or evaluator.
-- Search-grounded application behavior.
-- Codex provider, audio, video, YouTube, camera, microphone, or GraphRAG.
-- Authentication, deployment, or answer streaming.
+- Post-generation hallucination verifier.
+- Evaluation dataset/dashboard and General Gemini vs Balanced vs Strict vs Hybrid metrics.
+- Claim-level factuality checks and deeper threshold calibration.
+- Google Search-grounded application behavior.
+- Codex provider, streaming, audio/video/YouTube, agents, and GraphRAG.
+- Authentication, deployment, background workers, and production storage.
 
 ## Planned next milestone
 
-Day 2: knowledge upload → extraction → chunking → Gemini Embedding 2 at 768
-dimensions → Chroma → retrieval → grounded answer with knowledge sources.
+Day 3 — post-generation verifier, benchmark corpus, comparison metrics,
+abstention/citation evaluation, and retrieval-threshold tuning.
 
 ## Known limitations
 
-- Local development only; SQLite and local media are not production storage.
+- Local development only; SQLite, local uploads, and local Chroma are not production storage.
 - No authentication or multi-user ownership.
-- Search grounding is currently unavailable for this account/quota state.
-- Attachments are immediate context for their submitted turn, not reusable knowledge.
-- Browser regression coverage currently uses Microsoft Edge through Playwright.
+- Synchronous document indexing is appropriate only for this small homework corpus.
+- OCR is not supported for scanned PDFs.
+- The `0.70` relevance threshold is an initial corpus-calibrated heuristic, not a universal semantic guarantee.
+- Search grounding remains off and unavailable in the recorded account/quota state.
+- Chat attachments are immediate current-turn context and are not reusable knowledge.
 
 ## Verification matrix
 
 | Check | Result |
 | --- | --- |
 | Python 3.14 | PASS — 3.14.5 |
-| `uv sync` / dependency resolution | PASS — uv resolution completed after Day 1 additions |
+| `uv sync` / dependency resolution | PASS |
 | Django check | PASS |
-| migrations | PASS — `chat.0001_initial` applied |
-| pytest | PASS — 15 passed; no network calls |
+| migrations | PASS — knowledge initial migration and chat Day 2 migration applied |
+| migration drift | PASS — `makemigrations --check --dry-run` |
+| pytest | PASS — 41 passed; no network calls |
 | Ruff lint | PASS |
 | Ruff format check | PASS |
 | npm build | PASS |
-| root HTTP render | PASS — HTTP 200 |
-| CSS/JS static assets | PASS — HTTP 200 |
-| three-pane/theme markup | PASS — HTTP smoke inspection |
+| root HTTP render | PASS — HTTP 200 on controlled local servers |
+| demo corpus seed | PASS — 23 documents / 24 chunks |
 | Gemini Flash-Lite text | PASS |
-| Gemini thought summary | NOT RETURNED |
-| Gemini image | PASS |
-| Gemini PDF | PASS |
-| Gemini 3.6 | PASS — one explicit request |
-| Search grounding | NOT RUN in Day 1; prior Day 0.5 probe failed 429 |
+| Gemini Embedding 2 @ 768 | PASS |
+| real MacroSoft grounded answer | PASS |
+| cross-base weak-evidence abstention | PASS after threshold calibration |
+| Search grounding | NOT RUN in Day 2; prior Day 0.5 probe failed 429 |
 | Codex auth status | PASS — logged in using ChatGPT |
 | `git diff --check` | PASS |
-| Playwright Edge long-chat scroll | PASS — message viewport 432 px high with 3213 px content; Jump to latest reached the bottom |
-| Playwright Edge Send/settings/Process/draft checks | PASS — mocked Send, settings preserved scroll, Process preserved scroll, draft restored |
-| Playwright Edge attachment chip/remove check | PASS — valid PDF chip displayed and removed locally |
-| Playwright Edge narrow viewport | PASS — composer and message content remained reachable |
-| Playwright Edge console errors | PASS — 0 application errors |
-| Playwright Edge browser history with multiple conversations | NOT RUN — local verification database contained one conversation |
+| Playwright Edge settings/source synchronization | PASS |
+| Playwright Edge grounded citations/Process diagnostics | PASS |
+| Playwright Edge abstention path | PASS — verified with real isolated VinaQuick query during calibration |
+| Playwright Edge narrow viewport sanity | PASS — 1024x800; composer and latest-message control remained usable |
+| Conversation pin/archive/delete tests | PASS |
+| Playwright Edge conversation lifecycle actions | PASS — pin, archive, restore, confirmed delete |
+| Playwright Edge console | PASS except harmless missing `/favicon.ico` 404 |
+
+## Scope guard
+
+Day 3 owns verification and evaluation. Day 2 stops at retrieval, structured
+grounding, citation validation, and abstention; no verifier, Search, Codex,
+streaming, or GraphRAG work has been started.

@@ -33,18 +33,20 @@ local persistent Chroma, and Gemini without enterprise infrastructure.
 - **Day 1.75:** server-rendered interaction foundation, smart scrolling,
   composer QoL, targeted HTMX updates, Alpine coordination, and browser
   regression verification.
-- **Day 2:** knowledge ingestion, Gemini Embedding 2, Chroma, and basic RAG.
-- **Day 2.5:** retrieval threshold, simple reranking/MMR, citations, and abstention.
-- **Day 3:** hallucination verifier and evaluation benchmark.
-- **Day 3.5:** optional Codex fallback, YouTube, audio, local video, streaming polish,
-  GraphRAG investigation, Google Search if available, and visual polish.
-- **Final Day 4:** freeze, bug fixes, documentation, and demo preparation.
+- **Day 2:** multi-knowledge-base ingestion, Gemini Embedding 2, persistent
+  Chroma, Balanced/Strict/Hybrid retrieval, citations, diagnostics, and abstention.
+- **Day 3:** post-generation hallucination verifier, evaluation benchmark, and
+  General Gemini vs Balanced vs Strict vs Hybrid comparison.
+- **Final Day 4:** freeze, bug fixes, documentation, demo preparation, and
+  selected advanced work only if the baseline is healthy.
 
 ## Nice-to-have
 
 - Google Search grounding;
 - audio file input;
 - Codex generation backup experiment;
+- streaming polish;
+- YouTube/video experiments;
 - GraphRAG spike or comparison.
 
 ## Non-goals

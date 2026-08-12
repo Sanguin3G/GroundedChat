@@ -1,0 +1,13 @@
+{% if selected_knowledge_base and exploration_effective and explore_questions %}
+  <section class="explore-next" aria-labelledby="explore-next-heading">
+    <div class="explore-next__heading">
+      <span class="eyebrow" id="explore-next-heading">Explore next</span>
+      <span class="setting-note">{{ selected_knowledge_base.name }}</span>
+    </div>
+    <div class="explore-next__actions">
+      {% for question in explore_questions %}
+        <button type="button" class="explore-question" data-explore-question="{{ question }}">{{ question }}</button>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}

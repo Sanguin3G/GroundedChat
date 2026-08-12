@@ -17,6 +17,11 @@ THINKING_LEVEL_CHOICES = (
     ("medium", "Medium"),
     ("high", "High"),
 )
+RAG_STRATEGY_CHOICES = (
+    ("balanced", "Balanced"),
+    ("strict", "Strict"),
+    ("hybrid", "Hybrid"),
+)
 
 
 def default_generation_model() -> str:
@@ -45,6 +50,22 @@ class Conversation(models.Model):
         choices=THINKING_LEVEL_CHOICES,
         default="default",
     )
+    knowledge_base = models.ForeignKey(
+        "knowledge.KnowledgeBase",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="conversations",
+    )
+    rag_strategy = models.CharField(
+        max_length=16,
+        choices=RAG_STRATEGY_CHOICES,
+        default="balanced",
+    )
+    exploration_enabled = models.BooleanField(default=False)
+    title_is_custom = models.BooleanField(default=False)
+    is_pinned = models.BooleanField(default=False)
+    archived_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

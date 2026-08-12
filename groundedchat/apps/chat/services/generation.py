@@ -9,6 +9,8 @@ from pathlib import PurePath
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 
+from groundedchat.apps.knowledge.services.retrieval import RetrievalResult, retrieve
+
 from ..models import Conversation, Message, MessageAttachment
 from ..providers import (
     AttachmentInput,
@@ -33,6 +35,23 @@ class AttachmentValidationError(ValueError):
 
 class EmptyPromptError(ValueError):
     """The request contained neither text nor an attachment."""
+
+
+ABSTENTION_TEXT = (
+    "I don't have enough information in the selected knowledge base to answer that."
+)
+ANSWER_STATUSES = {"supported", "partial", "contradicted", "insufficient"}
+SOCIAL_RESPONSES = {
+    "hello": "Hello. What would you like to explore?",
+    "hi": "Hello. What would you like to explore?",
+    "thanks": "You're welcome.",
+    "thank you": "You're welcome.",
+    "ok": "Got it.",
+    "okay": "Got it.",
+    "got it": "Got it.",
+    "bye": "Goodbye.",
+    "goodbye": "Goodbye.",
+}
 
 
 def get_generation_provider() -> GenerationProvider:
@@ -80,6 +99,8 @@ def send_message(
     prompt: str,
     uploaded_files: Sequence[UploadedFile],
     provider: GenerationProvider | None = None,
+    retrieval_provider=None,
+    vector_store=None,
 ) -> Message:
     """Persist a user turn, call Gemini, and persist a successful assistant turn."""
     clean_prompt = " ".join(prompt.split())
@@ -106,7 +127,7 @@ def send_message(
             size_bytes=uploaded_file.size,
         )
 
-    if is_first_message:
+    if is_first_message and not conversation.title_is_custom:
         conversation.title = local_title(clean_prompt, uploaded_files)
         conversation.save(update_fields=("title", "updated_at"))
 
@@ -123,23 +144,164 @@ def send_message(
         )
         for attachment in user_message.attachments.all()
     ]
+    inputs = ["text"] if clean_prompt else []
+    inputs.extend(f"{item.name} · {item.mime_type}" for item in attachments)
+
+    social_response = _social_response(clean_prompt)
+    if social_response:
+        result_metadata = _base_inputs_metadata(inputs, conversation, None)
+        result_metadata.update(
+            {
+                "status": "success",
+                "provider": "local",
+                "model": conversation.model,
+                "thinking_level": conversation.thinking_level,
+                "latency_ms": 0,
+                "turn_type": "conversational",
+                "retrieval_skipped": "conversational_turn",
+            }
+        )
+        if conversation.knowledge_base_id:
+            result_metadata["grounding"] = {
+                "knowledge_base": conversation.knowledge_base.name,
+                "mode": conversation.rag_strategy,
+                "strategy": conversation.rag_strategy,
+                "retrieval_skipped": "conversational_turn",
+                "generation_skipped": False,
+            }
+        assistant_message = Message.objects.create(
+            conversation=conversation,
+            role="assistant",
+            content=social_response,
+            generation_metadata=result_metadata,
+        )
+        conversation.save(update_fields=("updated_at",))
+        return assistant_message
+
+    retrieval_result: RetrievalResult | None = None
+    if conversation.knowledge_base_id:
+        retrieval_result = retrieve(
+            conversation.knowledge_base,
+            clean_prompt or user_content,
+            conversation.rag_strategy,
+            embedding_provider=retrieval_provider,
+            vector_store=vector_store,
+        )
+
+    grounding = None
+    if retrieval_result:
+        grounding = {
+            "knowledge_base": conversation.knowledge_base.name,
+            "mode": conversation.rag_strategy,
+            "strategy": conversation.rag_strategy,
+            "allow_general_context": conversation.rag_strategy == "hybrid",
+            "exploration_enabled": conversation.exploration_enabled,
+            "evidence": [
+                {
+                    "evidence_id": item.evidence_id,
+                    "title": item.title,
+                    "original_filename": item.original_filename,
+                    "page_number": item.page_number,
+                    "section_title": item.section_title,
+                    "text": item.text,
+                }
+                for item in retrieval_result.retained
+            ],
+        }
     request = GenerationRequest(
         messages=messages,
         model=conversation.model,
         thinking_level=conversation.thinking_level,
         attachments=attachments,
+        grounding=grounding,
     )
-    result = (provider or get_generation_provider()).generate(request)
-    inputs = ["text"] if clean_prompt else []
-    inputs.extend(f"{item.name} · {item.mime_type}" for item in attachments)
+    should_abstain_before_generation = (
+        retrieval_result and not retrieval_result.retained
+    )
+    if should_abstain_before_generation and conversation.rag_strategy != "hybrid":
+        content = ABSTENTION_TEXT
+        result_metadata = _base_inputs_metadata(inputs, conversation, retrieval_result)
+        result_metadata["status"] = "abstained"
+        result_metadata["answer_status"] = "insufficient"
+        result_metadata["grounding"]["answer_status"] = "insufficient"
+        result_metadata["provider"] = "none"
+        result_metadata["model"] = conversation.model
+        result_metadata["thinking_level"] = conversation.thinking_level
+        result_metadata["latency_ms"] = 0
+    else:
+        result = (provider or get_generation_provider()).generate(request)
+        content = result.content
+        result_metadata = result.metadata(inputs)
+        if retrieval_result:
+            result_metadata["grounding"] = retrieval_result.as_metadata(
+                conversation.knowledge_base,
+            )
+            grounding_response = result.grounding or {}
+            answer_status = str(grounding_response.get("status", "insufficient"))
+            if answer_status not in ANSWER_STATUSES:
+                answer_status = "insufficient"
+            valid_citations = _valid_citations(
+                grounding_response.get("citations", []),
+                {item.evidence_id for item in retrieval_result.retained},
+            )
+            result_metadata["grounding"]["citations"] = valid_citations
+            result_metadata["grounding"]["answer_status"] = answer_status
+            result_metadata["grounding"]["general_context_markdown"] = str(
+                grounding_response.get("general_context_markdown", "") or ""
+            ).strip()
+            result_metadata["grounding"]["explore_questions"] = _clean_questions(
+                grounding_response.get("explore_questions", [])
+            )
+            result_metadata["answer_status"] = answer_status
+            if answer_status != "insufficient" and not valid_citations:
+                content = ABSTENTION_TEXT
+                answer_status = "insufficient"
+                result_metadata["answer_status"] = answer_status
+                result_metadata["grounding"]["evidence_sufficient"] = False
+                result_metadata["grounding"]["citation_validation_failed"] = True
+            elif answer_status == "insufficient" and not content:
+                content = ABSTENTION_TEXT
     assistant_message = Message.objects.create(
         conversation=conversation,
         role="assistant",
-        content=result.content,
-        generation_metadata=result.metadata(inputs),
+        content=content,
+        generation_metadata=result_metadata,
     )
     conversation.save(update_fields=("updated_at",))
     return assistant_message
+
+
+def _base_inputs_metadata(inputs, conversation, retrieval_result):
+    metadata = {
+        "inputs": inputs,
+    }
+    if retrieval_result:
+        metadata["grounding"] = retrieval_result.as_metadata(
+            conversation.knowledge_base
+        )
+    return metadata
+
+
+def _valid_citations(citations, allowed: set[str]) -> list[str]:
+    if not isinstance(citations, list):
+        return []
+    return [str(item) for item in citations if str(item) in allowed]
+
+
+def _clean_questions(value) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    questions: list[str] = []
+    for item in value:
+        question = " ".join(str(item).split()).strip()
+        if question and len(question) <= 180 and question not in questions:
+            questions.append(question)
+    return questions[:3]
+
+
+def _social_response(prompt: str) -> str | None:
+    normalized = re.sub(r"[^a-z0-9\s]", "", prompt.lower())
+    return SOCIAL_RESPONSES.get(" ".join(normalized.split()))
 
 
 def local_title(prompt: str, uploaded_files: Iterable[UploadedFile]) -> str:

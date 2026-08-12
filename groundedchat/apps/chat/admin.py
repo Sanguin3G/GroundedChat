@@ -5,8 +5,17 @@ from .models import Conversation, Message, MessageAttachment
 
 @admin.register(Conversation)
 class ConversationAdmin(admin.ModelAdmin):
-    list_display = ("title", "model", "thinking_level", "updated_at")
-    list_filter = ("model", "thinking_level")
+    list_display = (
+        "title",
+        "model",
+        "thinking_level",
+        "knowledge_base",
+        "rag_strategy",
+        "is_pinned",
+        "archived_at",
+        "updated_at",
+    )
+    list_filter = ("model", "thinking_level", "is_pinned", "archived_at")
     search_fields = ("title",)
 
 

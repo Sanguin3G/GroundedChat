@@ -1,0 +1,14 @@
+<header id="conversation-header-region" class="conversation-header">
+  <div>
+    <span class="eyebrow">Conversation</span>
+    <h1 id="conversation-header-title">{{ conversation.title }}</h1>
+  </div>
+  <div class="session-badge">
+    <span class="status-dot status-dot--good"></span>
+    <span>Local session</span>
+  </div>
+  <button class="settings-drawer-trigger" type="button" x-show="isCompact" x-cloak @click="toggleSettings()" :aria-expanded="settingsOpen.toString()" aria-controls="settings-region">
+    <svg class="utility-icon" aria-hidden="true"><use href="#icon-settings"></use></svg>
+    <span>Run Settings</span>
+  </button>
+</header>

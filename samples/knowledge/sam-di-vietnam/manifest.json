@@ -1,0 +1,17 @@
+{
+  "knowledge_base": {
+    "name": "Sắm Đi Vietnam",
+    "slug": "sam-di-vietnam",
+    "description": "Fictional Vietnam marketplace rules for retrieval experiments.",
+    "is_demo": true
+  },
+  "documents": [
+    {"filename": "00-marketplace-overview.md", "title": "Sắm Đi Vietnam — Marketplace Overview", "is_overview": true, "authority_rank": 20, "version": "2026.1", "effective_date": "2026-01-01", "office_scope": "Vietnam"},
+    {"filename": "01-buyer-returns.md", "title": "Buyer Protection & Returns Policy", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-02-01", "office_scope": "Vietnam"},
+    {"filename": "02-seller-operations.md", "title": "Seller Operations Handbook", "authority_rank": 20, "version": "2025.4", "effective_date": "2025-11-01", "office_scope": "Vietnam"},
+    {"filename": "03-shipping-delivery.md", "title": "Shipping & Delivery Guide", "authority_rank": 20, "version": "2026.1", "effective_date": "2026-01-10", "office_scope": "Vietnam"},
+    {"filename": "04-promotions-payments.md", "title": "Promotions, Vouchers & Payments Policy", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-01-20", "office_scope": "Vietnam"},
+    {"filename": "05-official-store.md", "title": "Sắm Đi Chính Hãng Official Store Policy", "authority_rank": 40, "version": "2026.2", "effective_date": "2026-03-01", "office_scope": "Vietnam"},
+    {"filename": "06-support-faq.md", "title": "Customer Support FAQ & Addendum", "authority_rank": 5, "version": "2026.1", "effective_date": "2026-03-15", "office_scope": "Vietnam"}
+  ]
+}

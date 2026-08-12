@@ -13,6 +13,7 @@ dependencies = [
     "langchain-google-genai==4.3.3",
     "langchain-text-splitters==1.1.2",
     "markdown>=3.8,<4",
+    "pypdf>=6.0,<7",
     "python-dotenv>=1.1,<2",
 ]
 

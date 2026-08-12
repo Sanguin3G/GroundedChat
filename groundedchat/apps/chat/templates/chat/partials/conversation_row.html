@@ -1,0 +1,74 @@
+<li class="conversation-entry" x-data="{ menuOpen: false, editing: false }" @click.outside="menuOpen = false">
+  <a
+    class="conversation-link{% if item.pk == conversation.pk %} is-active{% endif %}"
+    href="{% url 'chat:conversation' item.pk %}"
+    hx-get="{% url 'chat:conversation' item.pk %}"
+    hx-target="#conversation-region"
+    hx-swap="outerHTML"
+    hx-select="#conversation-region"
+    hx-select-oob="#conversation-nav-region:outerHTML,#settings-region:outerHTML"
+    hx-push-url="true"
+    data-chat-action="conversation"
+    data-conversation-id="{{ item.pk }}"
+    {% if item.pk == conversation.pk %}aria-current="page"{% endif %}
+  >
+    <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-conversations"></use></svg>
+    <span class="conversation-link__text">
+      <strong>{% if item.is_pinned %}<svg class="pin-indicator" aria-label="Pinned"><use href="#icon-pin"></use></svg> {% endif %}{{ item.title }}</strong>
+      <small>{% if is_archived %}Archived · {% endif %}{{ item.updated_at|date:"M j · H:i" }}</small>
+    </span>
+  </a>
+
+  <form
+    class="conversation-rename-form"
+    x-show="editing"
+    x-cloak
+    method="post"
+    action="{% url 'chat:rename' item.pk %}"
+    hx-post="{% url 'chat:rename' item.pk %}"
+    hx-target="#conversation-sidebar-region"
+    hx-swap="outerHTML"
+    data-chat-action="conversation-lifecycle"
+    data-conversation-id="{{ item.pk }}"
+    @keydown.escape.prevent="editing = false"
+  >
+    {% csrf_token %}
+    <label class="visually-hidden" for="rename-{{ item.pk }}">Conversation name</label>
+    <input id="rename-{{ item.pk }}" name="title" type="text" value="{{ item.title }}" maxlength="120" required x-ref="renameInput">
+    <button type="submit" aria-label="Save conversation name">Save</button>
+    <button type="button" aria-label="Cancel renaming" @click="editing = false">Cancel</button>
+  </form>
+
+  <button
+    class="conversation-actions-toggle"
+    type="button"
+    aria-label="Actions for {{ item.title }}"
+    :aria-expanded="menuOpen.toString()"
+    @click.stop="menuOpen = !menuOpen"
+  >
+    <svg class="utility-icon" aria-hidden="true"><use href="#icon-more"></use></svg>
+  </button>
+
+  <div class="conversation-actions" x-show="menuOpen" x-cloak>
+    {% if not is_archived %}
+      <button type="button" @click="editing = true; menuOpen = false; $nextTick(() => $refs.renameInput.focus())"><svg class="utility-icon" aria-hidden="true"><use href="#icon-edit"></use></svg>Rename</button>
+      <form method="post" action="{% url 'chat:toggle_pin' item.pk %}" hx-post="{% url 'chat:toggle_pin' item.pk %}" hx-target="#conversation-sidebar-region" hx-swap="outerHTML" data-chat-action="conversation-lifecycle" data-conversation-id="{{ item.pk }}">
+        {% csrf_token %}<input type="hidden" name="current_conversation" value="{{ conversation.pk }}">
+        <button class="conversation-action--pin{% if item.is_pinned %} is-pinned{% endif %}" type="submit"><svg class="utility-icon" aria-hidden="true"><use href="#icon-pin"></use></svg>{% if item.is_pinned %}Unpin{% else %}Pin{% endif %}</button>
+      </form>
+      <form method="post" action="{% url 'chat:archive' item.pk %}" hx-post="{% url 'chat:archive' item.pk %}" hx-target="#conversation-sidebar-region" hx-swap="outerHTML" data-chat-action="conversation-lifecycle" data-conversation-id="{{ item.pk }}">
+        {% csrf_token %}<input type="hidden" name="current_conversation" value="{{ conversation.pk }}">
+        <button type="submit"><svg class="utility-icon" aria-hidden="true"><use href="#icon-archive"></use></svg>Archive</button>
+      </form>
+    {% else %}
+      <form method="post" action="{% url 'chat:restore' item.pk %}" hx-post="{% url 'chat:restore' item.pk %}" hx-target="#conversation-sidebar-region" hx-swap="outerHTML" data-chat-action="conversation-lifecycle" data-conversation-id="{{ item.pk }}">
+        {% csrf_token %}<input type="hidden" name="current_conversation" value="{{ conversation.pk }}">
+        <button type="submit"><svg class="utility-icon" aria-hidden="true"><use href="#icon-restore"></use></svg>Restore</button>
+      </form>
+    {% endif %}
+    <form method="post" action="{% url 'chat:delete' item.pk %}" hx-post="{% url 'chat:delete' item.pk %}" hx-target="#conversation-sidebar-region" hx-swap="outerHTML" hx-confirm="Permanently delete '{{ item.title }}' and its chat attachments? This cannot be undone." data-chat-action="conversation-lifecycle" data-conversation-id="{{ item.pk }}">
+      {% csrf_token %}<input type="hidden" name="current_conversation" value="{{ conversation.pk }}">
+      <button class="conversation-action--danger" type="submit"><svg class="utility-icon" aria-hidden="true"><use href="#icon-trash"></use></svg>Delete</button>
+    </form>
+  </div>
+</li>

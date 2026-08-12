@@ -1,0 +1,77 @@
+<details class="sidebar-disclosure sidebar-disclosure--knowledge" data-sidebar-section="knowledge" open>
+  <summary class="sidebar-disclosure__summary">
+    <span>Knowledge</span>
+    <span class="section-badge">Day 2</span>
+    <svg class="utility-icon sidebar-disclosure__chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+  </summary>
+  <section id="knowledge-region" class="knowledge-nav" aria-label="Knowledge bases" data-sidebar-scroll="knowledge">
+
+  {% if knowledge_notice %}<p class="inline-notice inline-notice--success" role="status">{{ knowledge_notice }}</p>{% endif %}
+  {% if knowledge_error %}<p class="inline-notice inline-notice--error" role="alert">{{ knowledge_error }}</p>{% endif %}
+
+  <form class="knowledge-create-form" method="post" action="{% url 'knowledge:create_knowledge_base' %}" hx-post="{% url 'knowledge:create_knowledge_base' %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-indicator="#knowledge-indicator">
+    {% csrf_token %}
+    <div class="knowledge-create-row">
+      <input class="knowledge-create-input" type="text" name="name" placeholder="New knowledge base" maxlength="120" aria-label="New knowledge base name">
+      <button class="quiet-button" type="submit">+ Add</button>
+    </div>
+  </form>
+
+  <div class="knowledge-base-list" x-data="knowledgeAccordion()" x-init="init()">
+    {% for knowledge_base in knowledge_bases %}
+      <details class="knowledge-base-item" data-knowledge-id="{{ knowledge_base.pk }}" @toggle="persist($event)">
+        <summary>
+          <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-knowledge"></use></svg>
+          <span class="knowledge-base-summary">
+            <strong>{{ knowledge_base.name }}</strong>
+            <small>{{ knowledge_base.documents.count }} document{{ knowledge_base.documents.count|pluralize }} · isolated collection</small>
+          </span>
+          {% if knowledge_base.is_demo %}<span class="section-badge">Demo</span>{% endif %}
+        </summary>
+        <div class="knowledge-base-detail">
+          <p class="field-note">{{ knowledge_base.description|default:"Reusable source-grounded knowledge." }}</p>
+          <form class="knowledge-upload-form" method="post" action="{% url 'knowledge:upload_document' knowledge_base.pk %}" enctype="multipart/form-data" hx-post="{% url 'knowledge:upload_document' knowledge_base.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-indicator="#knowledge-indicator">
+            {% csrf_token %}
+            <label class="knowledge-upload-label" for="knowledge-file-{{ knowledge_base.pk }}">Add PDF, TXT, or Markdown</label>
+            <input id="knowledge-file-{{ knowledge_base.pk }}" name="document" type="file" accept="application/pdf,text/plain,text/markdown,.md,.markdown,.txt" required>
+            <button class="quiet-button" type="submit">Index document</button>
+          </form>
+          <div class="knowledge-document-list">
+            {% for document in knowledge_base.documents.all %}
+              <div class="knowledge-document-row">
+                <span class="status-dot {% if document.status == 'ready' %}status-dot--good{% elif document.status == 'failed' %}status-dot--bad{% else %}status-dot--warm{% endif %}" aria-hidden="true"></span>
+                <span class="knowledge-document-copy">
+                  <strong>{{ document.title }}</strong>
+                  <small>{{ document.status|title }}{% if document.chunk_count %} · {{ document.chunk_count }} chunks{% endif %}{% if document.page_count %} · {{ document.page_count }} pages{% endif %}</small>
+                  {% if document.error_message %}<small class="error-copy">{{ document.error_message }}</small>{% endif %}
+                </span>
+                <span class="knowledge-document-actions">
+                  <form method="post" action="{% url 'knowledge:reindex_document' document.pk %}" hx-post="{% url 'knowledge:reindex_document' document.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML">
+                    {% csrf_token %}<button class="icon-button icon-button--small" type="submit" title="Reindex {{ document.title }}" aria-label="Reindex {{ document.title }}">↻</button>
+                  </form>
+                  <form method="post" action="{% url 'knowledge:delete_document' document.pk %}" hx-post="{% url 'knowledge:delete_document' document.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML">
+                    {% csrf_token %}<button class="icon-button icon-button--small" type="submit" title="Remove {{ document.title }}" aria-label="Remove {{ document.title }}">×</button>
+                  </form>
+                </span>
+              </div>
+            {% empty %}
+              <p class="muted-copy">No documents indexed yet.</p>
+            {% endfor %}
+          </div>
+        </div>
+      </details>
+    {% empty %}
+      <p class="muted-copy">Create a knowledge base to begin indexing reusable source material.</p>
+    {% endfor %}
+  </div>
+  <span id="knowledge-indicator" class="knowledge-indicator" role="status">Indexing…</span>
+</section>
+</details>
+
+{% if added_knowledge_base %}
+  <option
+    id="knowledge-base-option-{{ added_knowledge_base.pk }}"
+    value="{{ added_knowledge_base.pk }}"
+    hx-swap-oob="beforeend:#knowledge-source"
+  >{{ added_knowledge_base.name }}</option>
+{% endif %}
