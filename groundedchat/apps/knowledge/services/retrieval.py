@@ -50,7 +50,13 @@ class RetrievedEvidence:
             "distance": round(self.distance, 4),
             "similarity": round(self.similarity, 4),
             "is_overview": self.is_overview,
+            "source_kind": safe_metadata.get("source_kind", ""),
+            "start_seconds": safe_metadata.get("start_seconds"),
+            "end_seconds": safe_metadata.get("end_seconds"),
+            "speaker": safe_metadata.get("speaker", ""),
+            "source_url": safe_metadata.get("source_url", ""),
             "excerpt": self.text[:420],
+            "full_text": self.text,
             "metadata": safe_metadata,
         }
 
@@ -270,12 +276,13 @@ def _mmr_select(
 def _rank_key(item: RetrievedEvidence, candidates: list[RetrievedEvidence], mode: str):
     authority = int(item.metadata.get("authority_rank", 0) or 0)
     effective = str(item.metadata.get("effective_date", ""))
+    best_similarity = max(candidate.similarity for candidate in candidates)
+    authority_tie_break = authority if best_similarity - item.similarity <= 0.08 else 0
     overview_bonus = 0.0
     if mode in {BALANCED_MODE, HYBRID_MODE} and item.is_overview:
-        best = max(candidate.similarity for candidate in candidates)
-        if best - item.similarity <= 0.08:
+        if best_similarity - item.similarity <= 0.08:
             overview_bonus = 0.03
-    return (item.similarity + overview_bonus, authority, effective)
+    return (authority_tie_break, effective, item.similarity + overview_bonus)
 
 
 def _cosine(left: RetrievedEvidence, right: RetrievedEvidence) -> float:

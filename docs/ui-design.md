@@ -47,8 +47,12 @@ Selecting one knowledge base means retrieval is isolated to that base; it never
 silently falls back to general model knowledge.
 
 Grounded answers keep citations subordinate to the answer and expose selected
-source excerpts in Process. Weak evidence produces a visible abstention and
-shows that generation was skipped. Knowledge-base rows use the existing
+source excerpts plus a compact grounding-verification state in Process. A
+successful check says “Grounding check passed”; a repaired response says
+“Repair applied”; an unavailable or failed check is explicit. The UI never
+claims “100% verified,” exposes raw verifier JSON, or shows hidden reasoning.
+Weak evidence produces a visible abstention and shows that generation was
+skipped. Knowledge-base rows use the existing
 tactile workbench language rather than a dashboard/card wall.
 
 ## Day 2.5 knowledge hierarchy
@@ -79,10 +83,9 @@ selection.
 - Settings, copy, theme, and Process interactions preserve the conversation
   viewport. Process details use native disclosures, with message-scoped local
   persistence and a chevron driven by the actual open state.
-- Run Settings uses an explicit, distinguished Save settings button. The
-  button is disabled until a control differs from the last saved snapshot;
-  changing controls and leaving them with blur never triggers a request by
-  itself. At medium widths it is reachable through a right-side drawer.
+- Run Settings auto-persist immediately. Source changes reveal or remove
+  dependent mode/Explore controls in the same targeted update. At medium
+  widths it remains reachable through a right-side drawer.
 - Conversations and Knowledge are independently collapsible and open by default;
   each long list scrolls inside its own bounded region, while closing one
   section reallocates space to the other so the sidebar footer stays visible.
@@ -90,6 +93,12 @@ selection.
   only after a successful Send. Attachment files are not serialized locally.
 - Loading/error feedback is inline and restrained; important errors are not
   communicated only through transient notifications.
+- The composer uses a compact AI Studio-style add dock for implemented
+  current-turn uploads. Reusable audio belongs to Knowledge ingestion so its
+  timestamped transcript can be cited.
+- RAG Lab uses a restrained system-topology SVG inspector. Nodes and edges
+  remain stable, the canvas supports bounded pan/zoom/reset, and every graph
+  edge exposes its source document/chunk.
 - Conversation rows expose a compact Alpine action menu for Pin, Archive,
   Restore, and Delete. Pinning keeps a chat in the active list above normal
   chats. Archive is reversible and appears in a collapsed Archived section;

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import bleach
 import markdown
 from django import template
@@ -56,3 +58,12 @@ def markdown_safe(value: str) -> str:
         strip=True,
     )
     return mark_safe(cleaned)
+
+
+@register.filter
+def evidence_preview(value: str) -> str:
+    """Make raw document chunks readable in compact evidence cards."""
+    text = str(value or "")
+    text = re.sub(r"#{1,6}\s*", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text

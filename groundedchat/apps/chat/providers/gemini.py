@@ -34,6 +34,9 @@ GROUNDED_SYSTEM_INSTRUCTION = (
     "not insufficient. In Hybrid mode, clearly separate general domain context "
     "from company-specific claims. Never infer facts about fictional companies "
     "from real-world namesakes. Company-specific claims require supplied evidence. "
+    "When relevant evidence conflicts, prefer the latest applicable addendum, "
+    "then a specific policy, then a general handbook or FAQ; use effective dates "
+    "and authority metadata rather than guessing. "
     "Return a small JSON object with status, answer_markdown, citations, "
     "general_context_markdown, and explore_questions. Citations may only use "
     "the supplied evidence IDs. Never reveal hidden chain-of-thought."
@@ -310,12 +313,28 @@ def _grounded_prompt(question: str, grounding: dict[str, object]) -> str:
         "",
         "Evidence:",
     ]
+    repair = grounding.get("repair")
+    if isinstance(repair, dict):
+        lines.extend(
+            [
+                "",
+                "This is the single allowed repair pass.",
+                f"Original answer:\n{repair.get('original_answer', '')}",
+                f"Verifier findings:\n{json.dumps(repair.get('issues', {}), ensure_ascii=False)}",
+                str(repair.get("instruction", "")),
+                "Return only the repaired grounded JSON object; do not mention the repair process.",
+            ]
+        )
     for item in evidence if isinstance(evidence, list) else []:
         if not isinstance(item, dict):
             continue
         location = f" page {item.get('page_number')}" if item.get("page_number") else ""
+        if item.get("start_seconds") is not None:
+            location = f" {item.get('start_seconds')}–{item.get('end_seconds')} seconds"
         lines.append(
             f"{item.get('evidence_id')}: {item.get('title')}"
-            f"{location}\n{item.get('text', '')}",
+            f"{location} (authority={item.get('authority_rank', 0)}, "
+            f"version={item.get('version', '')}, effective={item.get('effective_date', '')})\n"
+            f"{item.get('text', '')}",
         )
     return "\n".join(lines)

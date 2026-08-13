@@ -161,6 +161,17 @@ def test_new_conversation_does_not_call_provider(client) -> None:
 
 
 @pytest.mark.django_db
+def test_htmx_new_conversation_updates_center_without_redirect(client) -> None:
+    response = client.post(reverse("chat:new_conversation"), HTTP_HX_REQUEST="true")
+
+    assert response.status_code == 200
+    assert "HX-Redirect" not in response
+    assert response["HX-Push-Url"].endswith("/conversation/1/")
+    assert b'id="conversation-region"' in response.content
+    assert b'id="settings-knowledge-controls"' in response.content
+
+
+@pytest.mark.django_db
 def test_settings_persist_model_and_thinking(client, conversation) -> None:
     response = client.post(
         reverse("chat:update_settings", args=(conversation.pk,)),
@@ -177,12 +188,24 @@ def test_settings_persist_model_and_thinking(client, conversation) -> None:
     assert b'id="composer-settings"' in response.content
     assert b"Apply run settings" not in response.content
     assert b'hx-target="#settings-save-status"' in response.content
-    assert b'hx-trigger="submit"' in response.content
+    assert (
+        b'hx-trigger="change from:select, change from:input[type=checkbox]"'
+        in response.content
+    )
     assert b'hx-sync="this:queue last"' in response.content
     assert b'id="settings-save-status"' in response.content
-    assert b'id="save-settings-button"' in response.content
-    assert b"data-settings-save" in response.content
-    assert b"Changes save automatically" not in response.content
+    assert b'id="save-settings-button"' not in response.content
+    assert b"Changes save automatically" in response.content
+
+
+@pytest.mark.django_db
+def test_attachment_menu_starts_closed_before_alpine_hydrates(client, conversation):
+    response = client.get(reverse("chat:conversation", args=(conversation.pk,)))
+
+    assert response.status_code == 200
+    assert b'aria-label="Add an attachment"' in response.content
+    assert b'id="attachment-menu-panel"' in response.content
+    assert b'x-cloak style="display: none"' in response.content
 
 
 @pytest.mark.django_db

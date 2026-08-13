@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load static chat_markdown %}
+{% block title %}RAG Lab · GroundedChat{% endblock %}
+{% block content %}
+<main class="lab-page" x-data="graphLabState()">
+  <header class="lab-header">
+    <div>
+      <span class="eyebrow">Experimental workbench</span>
+      <h1>RAG Lab</h1>
+      <p>Compare direct vector evidence with a bounded graph expansion from the same selected shelf.</p>
+    </div>
+    <a class="quiet-button" href="{% url 'chat:home' %}">Back to chat</a>
+  </header>
+  <form class="lab-controls" method="post" action="{% url 'lab' %}" hx-post="{% url 'lab' %}" hx-target="#lab-results" hx-select="#lab-results" hx-swap="outerHTML">
+    {% csrf_token %}
+    <label>Knowledge base
+      <select name="knowledge_base" class="select-control">
+        {% for base in knowledge_bases %}<option value="{{ base.pk }}"{% if selected_knowledge_base.pk == base.pk %} selected{% endif %}>{{ base.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="lab-query">Question
+      <input class="text-control" name="query" value="{{ lab_query }}" placeholder="Ask a relational retrieval question" required>
+    </label>
+    <button class="object-button object-button--send" type="submit">Compare retrieval</button>
+  </form>
+  <section id="lab-results" class="lab-results" aria-live="polite">
+    {% if comparison %}
+      <div class="lab-columns">
+        <section class="lab-card">
+          <div class="lab-card__heading"><h2>Vector retrieval</h2><span>{{ comparison.vector.retained_count }} retained</span></div>
+          <p class="muted-copy">{{ comparison.vector.candidate_count }} candidates · {{ comparison.vector.embedding_model }}</p>
+          {% for item in comparison.vector.retained %}
+            <article class="lab-evidence">
+              <div class="lab-evidence__heading"><strong>{{ item.evidence_id }} · {{ item.title }}</strong><span>{{ item.similarity|floatformat:3 }}</span></div>
+              <small>{{ item.original_filename }}</small>
+              <p class="lab-evidence__preview">{{ item.excerpt|evidence_preview }}</p>
+              {% if item.full_text %}
+                <details class="evidence-expansion">
+                  <summary>Read full evidence <span>{{ item.full_text|wordcount }} words</span></summary>
+                  <div class="evidence-full markdown-body">{{ item.full_text|markdown_safe }}</div>
+                </details>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p class="muted-copy">No retained vector evidence.</p>
+          {% endfor %}
+        </section>
+        <section class="lab-card">
+          <div class="lab-card__heading"><h2>Graph-expanded</h2><span>{{ comparison.edges|length }} edges · {{ comparison.graph_evidence|length }} chunks</span></div>
+          <p class="muted-copy">Seeds from vector evidence · bounded one-hop expansion</p>
+          <div class="graph-canvas"><svg class="graph-svg" role="img" aria-label="Evidence graph"></svg><div class="graph-inspector" data-graph-inspector><span class="eyebrow">Inspector</span><p>Select a node or edge.</p></div><button type="button" class="quiet-button graph-reset" data-graph-reset>Reset view</button></div>
+          {{ comparison|json_script:"graph-lab-payload" }}
+          <div class="lab-graph-evidence">
+            {% for evidence in comparison.graph_evidence|slice:":8" %}
+              <article class="lab-evidence">
+                <div class="lab-evidence__heading"><strong>{{ evidence.document }}</strong><span>{{ evidence.edge_count }} graph edges</span></div>
+                <small>{{ evidence.relations|join:" · " }} · {{ evidence.chunk_id }}</small>
+                <p class="lab-evidence__preview">{{ evidence.excerpt|evidence_preview }}</p>
+                {% if evidence.excerpt %}
+                  <details class="evidence-expansion">
+                    <summary>Read supporting evidence <span>{{ evidence.excerpt|wordcount }} words</span></summary>
+                    <div class="evidence-full markdown-body">{{ evidence.excerpt|markdown_safe }}</div>
+                  </details>
+                {% endif %}
+              </article>
+            {% empty %}
+              <p class="muted-copy">Build this KB graph first with <code>build_knowledge_graph</code>.</p>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+    {% else %}
+      <div class="lab-empty"><span class="eyebrow">Vector seeds → graph paths</span><h2>Ask one question, inspect two retrieval paths.</h2><p>RAG Lab intentionally compares evidence only; answer generation remains in the main grounded chat flow.</p></div>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

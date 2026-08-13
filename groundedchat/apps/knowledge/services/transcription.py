@@ -1,0 +1,144 @@
+"""Small timestamp-preserving audio transcription seam."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from typing import Protocol
+
+from django.conf import settings
+from google import genai
+from google.genai import types
+
+
+@dataclass(frozen=True)
+class TranscriptSegment:
+    start_seconds: float
+    end_seconds: float
+    text: str
+    speaker: str = ""
+
+
+@dataclass(frozen=True)
+class TranscriptResult:
+    segments: list[TranscriptSegment]
+    language: str = ""
+
+
+class AudioTranscriptionProvider(Protocol):
+    def transcribe(
+        self, data: bytes, mime_type: str, filename: str
+    ) -> TranscriptResult:
+        """Transcribe one bounded audio source with timestamped segments."""
+
+
+class FakeAudioTranscriptionProvider:
+    def __init__(self, result: TranscriptResult | None = None) -> None:
+        self.result = result or TranscriptResult(
+            language="en",
+            segments=[
+                TranscriptSegment(
+                    0,
+                    18,
+                    "The official store accepts defective electronics returns with the order record.",
+                ),
+                TranscriptSegment(
+                    18,
+                    36,
+                    "Support reviews the product category and the applicable return window.",
+                ),
+            ],
+        )
+        self.calls: list[tuple[str, str]] = []
+
+    def transcribe(
+        self, data: bytes, mime_type: str, filename: str
+    ) -> TranscriptResult:
+        del data
+        self.calls.append((mime_type, filename))
+        return self.result
+
+
+class GeminiAudioTranscriptionProvider:
+    """Gemini structured transcription adapter; no diarization is assumed."""
+
+    def __init__(
+        self, api_key: str | None = None, client: genai.Client | None = None
+    ) -> None:
+        self.api_key = (
+            api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "")
+        ).strip()
+        self._client = client
+
+    def transcribe(
+        self, data: bytes, mime_type: str, filename: str
+    ) -> TranscriptResult:
+        if not self.api_key and self._client is None:
+            raise ValueError("Gemini is not configured for audio transcription.")
+        response = self._get_client().models.generate_content(
+            model=settings.GEMINI_DEFAULT_MODEL,
+            contents=[
+                (
+                    "Transcribe this private knowledge-base audio file. Return only "
+                    "speech explicitly present in the audio, split into short adjacent "
+                    "segments with seconds from the start. Do not infer speakers or facts. "
+                    f"Filename: {filename}"
+                ),
+                types.Part.from_bytes(data=data, mime_type=mime_type),
+            ],
+            config=types.GenerateContentConfig(
+                responseMimeType="application/json",
+                responseSchema={
+                    "type": "OBJECT",
+                    "properties": {
+                        "language": {"type": "STRING"},
+                        "segments": {
+                            "type": "ARRAY",
+                            "items": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "start_seconds": {"type": "NUMBER"},
+                                    "end_seconds": {"type": "NUMBER"},
+                                    "text": {"type": "STRING"},
+                                },
+                                "required": [
+                                    "start_seconds",
+                                    "end_seconds",
+                                    "text",
+                                ],
+                            },
+                        },
+                    },
+                    "required": ["segments"],
+                },
+                maxOutputTokens=4096,
+            ),
+        )
+        content = getattr(response, "text", "") or ""
+        try:
+            payload = json.loads(content)
+            segments = [
+                TranscriptSegment(
+                    max(0.0, float(item["start_seconds"])),
+                    max(0.0, float(item["end_seconds"])),
+                    " ".join(str(item["text"]).split()),
+                    str(item.get("speaker", "") or ""),
+                )
+                for item in payload.get("segments", [])
+                if float(item["end_seconds"]) > float(item["start_seconds"])
+                and str(item.get("text", "")).strip()
+            ]
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+            raise ValueError("Gemini returned an invalid audio transcript.") from error
+        if not segments:
+            raise ValueError("The audio contained no usable transcript segments.")
+        return TranscriptResult(
+            segments=segments,
+            language=str(payload.get("language", "") or ""),
+        )
+
+    def _get_client(self) -> genai.Client:
+        if self._client is None:
+            self._client = genai.Client(api_key=self.api_key)
+        return self._client

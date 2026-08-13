@@ -257,6 +257,25 @@ def test_strict_retains_diverse_evidence(knowledge_base):
     assert "_embedding" not in str(result.as_metadata(knowledge_base))
 
 
+@pytest.mark.django_db
+def test_authority_tie_break_prefers_later_higher_authority_document(knowledge_base):
+    old = match("old", "The old expense deadline is 45 days.", 0.20)
+    current = match("current", "The current expense deadline is 30 days.", 0.22)
+    old.metadata.update({"authority_rank": 10, "effective_date": "2025-01-01"})
+    current.metadata.update({"authority_rank": 50, "effective_date": "2026-01-15"})
+    store = FakeStore({knowledge_base.pk: [old, current]})
+
+    result = retrieve(
+        knowledge_base,
+        "current expense deadline",
+        "balanced",
+        embedding_provider=FakeEmbeddingProvider(),
+        vector_store=store,
+    )
+
+    assert result.retained[0].chunk_id == "current"
+
+
 def test_fake_embedding_contract_is_deterministic():
     provider = FakeEmbeddingProvider()
     assert provider.embed_query("expense") == provider.embed_query("expense")

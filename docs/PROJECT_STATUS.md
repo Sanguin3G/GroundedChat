@@ -2,16 +2,38 @@
 
 ## Last verified
 
-2026-08-12. Python 3.14.5, Django checks, migrations, 41 quota-free tests,
+2026-08-13. Python 3.14.5, Django checks, migrations, 61 quota-free tests,
 Ruff, frontend build, seeded fictional knowledge corpora, real Gemini
-Embedding 2 indexing, a real Flash-Lite grounded answer, and Microsoft Edge
+Embedding 2 indexing, calibration/holdout evaluation, and Microsoft Edge
 browser verification were run. Credentials were not printed or stored in
 source, tests, HTML, screenshots, or metadata.
 
 ## Current milestone
 
-Day 2.5 — RAG behavior refinement, knowledge exploration, and conversation
-QoL after the verified Day 2 RAG milestone.
+Day 3.5 — interaction consistency, reusable audio grounding, lightweight
+evidence graphs, and RAG Lab refinement after the verified Day 3 milestone.
+
+## Day 3 implemented
+
+- Tracked evaluation dataset: 35 cases across MacroSoft Vietnam, Sắm Đi
+  Vietnam, and VinaQuick Motors; 22 calibration cases and 13 holdout cases.
+- Evaluation management command with fake/real providers, mode and split
+  selection, incremental checkpointing, `--resume`, query-embedding reuse,
+  rate limiting, call accounting, latency capture, JSON checkpoints, and
+  Markdown reports under ignored `data/evaluation/`.
+- Deterministic metrics for retrieval hits, retained evidence, status accuracy,
+  abstention and false refusal, citation validity, expected-source citations,
+  unsupported claims, contradiction handling, partial answers, forbidden facts,
+  and knowledge-base isolation.
+- Claim-level post-generation grounding verifier. Structural citation checks
+  remain local and run before verifier calls. Balanced preserves safe supported
+  content, Strict repairs once and fails closed, and Hybrid verifies
+  company-specific claims while preserving clearly separated general context.
+- Verifier failures are explicit and mode-aware; no hidden reasoning or raw
+  verifier JSON is exposed in the Process panel.
+- Retrieval tie-breaking now uses authority rank and effective date when
+  relevance is close. The generation prompt exposes document authority,
+  version, and effective-date metadata.
 
 ## Day 2.5 implemented
 
@@ -75,9 +97,51 @@ QoL after the verified Day 2 RAG milestone.
   the composer summary is read-only and reflects effective behavior.
 - Narrow HTMX/OOB knowledge-panel synchronization without replacing the workbench.
 - Quota-free fake-provider, fake-embedding, temporary-Chroma, citation, abstention, isolation, and ingestion tests.
+- Quota-free verifier, repair, evaluator schema/split/resume, authority, and
+  Hybrid contamination tests.
 - Existing Day 1.75 interaction foundation preserved: stable workbench, Smart Latest, Jump to latest, drafts, focus, loading states, and targeted HTMX.
 - Persistent conversation pinning, reversible archiving, archived-sidebar access,
   and confirmed permanent deletion of chat data/attachments.
+
+## Day 3 benchmark result
+
+The formal real run used `gemini-3.5-flash-lite`, Explore off, attachments off,
+Search grounding off, and sequential evaluation at the configured 12 RPM
+ceiling. The calibration split was run before and after verification; the
+holdout was run once with the frozen verified configuration. Generated details
+are preserved in `data/evaluation/` as ignored runtime artifacts.
+
+| Frozen holdout metric | Balanced | Strict | Hybrid |
+| --- | ---: | ---: | ---: |
+| Retrieval candidate hit | 84.6% | 84.6% | 84.6% |
+| Retained-evidence hit | 84.6% | 69.2% | 84.6% |
+| Correct status | 84.6% | 76.9% | 92.3% |
+| False refusal | 0.0% | 7.7% | 0.0% |
+| False accept | 7.7% | 7.7% | 7.7% |
+| Correct abstention | 30.8% | 30.8% | 30.8% |
+| Citation validity | 100.0% | 100.0% | 100.0% |
+| Expected-source citation | 61.5% | 53.8% | 61.5% |
+| Unsupported company claims | 0.0% | 0.0% | 0.0% |
+| KB leakage | 0 | 0 | 0 |
+| Hybrid contamination | 0 | 0 | 0 |
+
+The main remaining weakness is semantic wrong-KB handling: the holdout's four
+wrong-KB cases were not all correctly refused, although physical retrieval and
+citation isolation remained zero-leak. The calibration comparison also showed
+that Strict status accuracy regressed from 81.8% to 77.3% after verification;
+that tradeoff is recorded rather than hidden. These results are evidence about
+this corpus and configuration, not a universal factuality guarantee.
+
+Real evaluation accounting:
+
+- Baseline calibration: 86 generation, 0 verifier, 0 repair, 22 embedding
+  calls; input tokens 65,213, thought tokens 1,366, and total tokens 77,330.
+- Final calibration: 86 generation, 49 verifier, 2 repair, 22 embedding
+  calls; input tokens 67,684, thought tokens 2,305, and total tokens 81,215.
+- Holdout: 51 generation, 28 verifier, 2 repair, 13 embedding calls; input
+  tokens 42,273, thought tokens 1,665, and total tokens 51,028.
+- No 429/provider failures occurred. General-control calls had no KB
+  retrieval or citation contract.
 
 ## External provider status
 
@@ -88,6 +152,9 @@ QoL after the verified Day 2 RAG milestone.
 - Embedding 2 @ 768 smoke: PASS — one request.
 - Final fictional corpus indexing: PASS — 23 documents indexed in isolated collections.
 - Real grounded Flash-Lite answer: PASS — one request against MacroSoft Vietnam.
+- Day 3 baseline, final calibration, and frozen holdout: PASS — real
+  Flash-Lite generation, verifier, repair, and embedding accounting recorded
+  above.
 - Cross-base abstention probe: PASS after threshold calibration; no final provider generation was needed for the weak-evidence path.
 - Search grounding: NOT RUN during Day 2; the prior Day 0.5 probe was unavailable with 429 `RESOURCE_EXHAUSTED`.
 - Gemini 3.6 requests during Day 2: 0.
@@ -103,19 +170,36 @@ features.
 - Tokens inspected or copied: NO.
 - Codex provider: not implemented.
 
-## Not implemented yet
+## Day 3.5 implementation checkpoint
 
-- Post-generation hallucination verifier.
-- Evaluation dataset/dashboard and General Gemini vs Balanced vs Strict vs Hybrid metrics.
-- Claim-level factuality checks and deeper threshold calibration.
+The Day 3.5 feature slice now includes a generic explicit wrong-KB boundary,
+automatic Run Settings persistence, HTMX New Chat center updates, reusable
+audio knowledge ingestion with transcript sidecars and timestamp metadata,
+SQLite-backed evidence graph models/building, `/lab/`, and a bounded SVG graph
+inspector. The AI Studio-style composer add dock exposes only implemented
+current-turn upload actions.
+
+The targeted regression set is tracked separately at
+`evaluation/cases/day35_regressions.yaml`; the Day 3 baseline, calibration, and
+holdout artifacts above remain historical and unchanged. The current
+quota-free suite is 61 passing tests, including fake audio transcription,
+fake graph extraction, fake embeddings, fake verifier/generation paths, and
+temporary Chroma. Real audio and real graph extraction smokes remain explicit
+opt-in checks.
+
+## Deferred / future
+
 - Google Search-grounded application behavior.
-- Codex provider, streaming, audio/video/YouTube, agents, and GraphRAG.
+- Codex provider, streaming, video/YouTube, agents, and full GraphRAG.
 - Authentication, deployment, background workers, and production storage.
 
 ## Planned next milestone
 
-Day 3 — post-generation verifier, benchmark corpus, comparison metrics,
-abstention/citation evaluation, and retrieval-threshold tuning.
+Day 4 — feature freeze, fresh setup verification, final regression, visual
+inspection, documentation cleanup, and demo preparation. Audio RAG, the
+lightweight graph experiment, graph visualization, and RAG Lab are now part of
+the implemented Day 3.5 surface; a Research Agent remains optional and was
+not started.
 
 ## Known limitations
 
@@ -125,7 +209,8 @@ abstention/citation evaluation, and retrieval-threshold tuning.
 - OCR is not supported for scanned PDFs.
 - The `0.70` relevance threshold is an initial corpus-calibrated heuristic, not a universal semantic guarantee.
 - Search grounding remains off and unavailable in the recorded account/quota state.
-- Chat attachments are immediate current-turn context and are not reusable knowledge.
+- Chat attachments are immediate current-turn context and are not reusable
+  knowledge; reusable audio is ingested from the Knowledge pane.
 
 ## Verification matrix
 
@@ -134,9 +219,9 @@ abstention/citation evaluation, and retrieval-threshold tuning.
 | Python 3.14 | PASS — 3.14.5 |
 | `uv sync` / dependency resolution | PASS |
 | Django check | PASS |
-| migrations | PASS — knowledge initial migration and chat Day 2 migration applied |
+| migrations | PASS — knowledge 0003 audio transcript and 0004 graph migrations applied |
 | migration drift | PASS — `makemigrations --check --dry-run` |
-| pytest | PASS — 41 passed; no network calls |
+| pytest | PASS — 61 passed in the current Day 3.5 suite; fake providers/embeddings/verifier/transcription/graph and temporary Chroma; no network calls (Day 3 historical run: 53) |
 | Ruff lint | PASS |
 | Ruff format check | PASS |
 | npm build | PASS |
@@ -150,15 +235,20 @@ abstention/citation evaluation, and retrieval-threshold tuning.
 | Codex auth status | PASS — logged in using ChatGPT |
 | `git diff --check` | PASS |
 | Playwright Edge settings/source synchronization | PASS |
-| Playwright Edge grounded citations/Process diagnostics | PASS |
-| Playwright Edge abstention path | PASS — verified with real isolated VinaQuick query during calibration |
-| Playwright Edge narrow viewport sanity | PASS — 1024x800; composer and latest-message control remained usable |
+| Playwright Edge grounded citations/Process diagnostics | PASS — fake local provider |
+| Playwright Edge Balanced verification | PASS |
+| Playwright Edge Strict repair | PASS |
+| Playwright Edge Strict fail-closed | PASS |
+| Playwright Edge Balanced partial repair | PASS |
+| Playwright Edge Hybrid provenance/contamination | PASS |
+| Playwright Edge authority/version path | PASS |
+| Playwright Edge narrow viewport sanity | PASS — 900x900; composer, Run Settings drawer, and latest-message control remained usable |
 | Conversation pin/archive/delete tests | PASS |
 | Playwright Edge conversation lifecycle actions | PASS — pin, archive, restore, confirmed delete |
-| Playwright Edge console | PASS except harmless missing `/favicon.ico` 404 |
+| Playwright Edge console | PASS — 0 errors and 0 warnings after fake-provider run |
 
 ## Scope guard
 
-Day 3 owns verification and evaluation. Day 2 stops at retrieval, structured
-grounding, citation validation, and abstention; no verifier, Search, Codex,
-streaming, or GraphRAG work has been started.
+Day 3.5 owns interaction refinement, reusable audio grounding, the
+evidence-backed graph experiment, graph visualization, and RAG Lab. Research
+Agent, Search, Codex, streaming, and video/YouTube remain deferred.

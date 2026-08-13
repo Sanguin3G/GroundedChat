@@ -50,6 +50,49 @@ Gemini quota usage.
 Tests use deterministic fake embeddings and temporary Chroma locations. They
 must never query the real `data/chroma/` directory or Gemini.
 
+## Grounding evaluation
+
+The tracked dataset is `evaluation/cases/groundedchat_v1.yaml`; generated
+checkpoints and reports go under ignored `data/evaluation/`. It contains
+calibration and holdout cases covering all three fictional knowledge bases,
+retrieval hits, citations, abstention, false premises, authority/version
+conflicts, wrong-KB isolation, partial answers, and Hybrid contamination.
+
+Run the quota-free fixture evaluator first:
+
+```text
+uv run python manage.py evaluate_grounding --provider=fake --split=all --mode=all --max-rpm=0
+```
+
+The real provider is explicit, sequential, and fixed to the configured
+Flash-Lite model with Low thinking, no Search grounding, no attachments, and
+Explore off. A preserved pre-verifier baseline uses `--verify=off`; a verified
+run uses `--verify=on`:
+
+```text
+uv run python manage.py evaluate_grounding --provider=real --split=calibration --mode=all --max-rpm=12 --output=data/evaluation/real-baseline.json --verify=off
+uv run python manage.py evaluate_grounding --provider=real --split=calibration --mode=all --max-rpm=12 --output=data/evaluation/real-calibration.json --verify=on
+uv run python manage.py compare_grounding --baseline=data/evaluation/real-baseline.json --after=data/evaluation/real-calibration.json --output=data/evaluation/real-calibration-comparison.md
+uv run python manage.py evaluate_grounding --provider=real --split=holdout --mode=all --max-rpm=12 --output=data/evaluation/real-holdout.json --verify=on
+```
+
+Use `--split=holdout` only after calibration decisions are frozen. `--resume`
+continues an existing JSON checkpoint and does not repeat completed
+`(case_id, mode)` pairs. Query embeddings are cached by `(knowledge base,
+question)` within one run. The evaluator writes structural metrics, case-level
+flags, provider call counts, available token usage, and latency; it never
+writes credentials or verifier hidden reasoning. Provider errors are saved at
+case level so the run can be resumed rather than silently losing its state.
+
+The recorded Day 3 run used 22 calibration cases and 13 holdout cases at 12
+RPM. Keep the baseline file unchanged when making later calibration changes;
+do not retune against holdout failures. Generated JSON and Markdown files are
+ignored runtime artifacts, not source-controlled documentation.
+
+Automated evaluator and verifier tests use fixture generation, verification,
+embeddings, and temporary Chroma-compatible stores. They never invoke the real
+Gemini API.
+
 ## Demo knowledge corpus
 
 The tracked fictional corpus lives under `samples/knowledge/`. It contains
@@ -114,12 +157,11 @@ intentionally deferred until a real structured JSON or streaming use case
 exists. The outer workbench should remain mounted; ordinary HTMX actions
 should target smaller regions rather than replacing `#app-shell`.
 
-Run Settings uses an explicit dirty-form save. Changing a control performs no
-network request; the local form compares its values with the last server-saved
-snapshot and enables the distinguished Save settings button only when needed.
-Blur updates the local status to `Unsaved changes`, while the submit response
-updates only the status, dependent knowledge controls, and composer summary.
-`hx-sync="this:queue last"` remains as a defensive request boundary. At widths below 1180px, open Run Settings from the
+Run Settings auto-persist on each model, thinking, source, mode, or Explore
+change. There is no Save-first step; the status moves through `Saving…`,
+`Saved`, or an error state. The response updates only the status, dependent
+knowledge controls, and composer summary. `hx-sync="this:queue last"` keeps
+the latest user intent authoritative. At widths below 1180px, open Run Settings from the
 conversation header to use the right-side drawer; Escape or the backdrop closes
 it and restores focus.
 
@@ -155,3 +197,39 @@ do not loop over documents or retry quota failures.
 
 Inspect Codex manually with `codex --version` and `codex login status`; do not
 read or copy authentication tokens.
+
+## Day 3.5 tooling
+
+Targeted grounding regressions live in
+`evaluation/cases/day35_regressions.yaml`; they are separate from the frozen
+Day 3 holdout. Explicit mentions of another configured knowledge base are
+stopped by a generic scope guard. Strict keeps its `0.70` gate while using the
+Day 3.5 recall experiment defaults of 10 candidates and 5 retained items.
+
+Knowledge audio is indexed as:
+
+```text
+upload -> transcription -> transcript sidecar -> timestamp chunks -> embeddings -> Chroma
+```
+
+`FakeAudioTranscriptionProvider` is used by pytest. The opt-in production seam
+is `GeminiAudioTranscriptionProvider`. Reindexing reuses a valid transcript
+sidecar, while failed indexing removes partial vectors and newly-created
+transcript output. Audio evidence carries `start_seconds` and `end_seconds`
+through retrieval, citations, Process, and the native player.
+
+Build the local graph explicitly:
+
+```text
+uv run python manage.py build_knowledge_graph --kb sam-di-vietnam --provider=fake
+uv run python manage.py build_knowledge_graph --kb sam-di-vietnam --provider=real
+```
+
+The graph is SQLite-backed, bounded, generic, and evidence-backed. It is an
+experiment used by `/lab/`, not a fourth Balanced/Strict/Hybrid mode. The
+builder stages extraction before replacing the selected KB graph. Tests use
+`FakeGraphExtractionProvider`; they never call Gemini.
+
+The composer’s plus button follows the compact AI Studio visual language but
+only exposes implemented actions. Current-turn uploads remain image/PDF
+context; reusable audio belongs to Knowledge ingestion.

@@ -32,8 +32,8 @@
           <p class="field-note">{{ knowledge_base.description|default:"Reusable source-grounded knowledge." }}</p>
           <form class="knowledge-upload-form" method="post" action="{% url 'knowledge:upload_document' knowledge_base.pk %}" enctype="multipart/form-data" hx-post="{% url 'knowledge:upload_document' knowledge_base.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-indicator="#knowledge-indicator">
             {% csrf_token %}
-            <label class="knowledge-upload-label" for="knowledge-file-{{ knowledge_base.pk }}">Add PDF, TXT, or Markdown</label>
-            <input id="knowledge-file-{{ knowledge_base.pk }}" name="document" type="file" accept="application/pdf,text/plain,text/markdown,.md,.markdown,.txt" required>
+            <label class="knowledge-upload-label" for="knowledge-file-{{ knowledge_base.pk }}">Add document or audio</label>
+            <input id="knowledge-file-{{ knowledge_base.pk }}" name="document" type="file" accept="application/pdf,text/plain,text/markdown,.md,.markdown,.txt,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,.mp3,.wav,.m4a" required>
             <button class="quiet-button" type="submit">Index document</button>
           </form>
           <div class="knowledge-document-list">

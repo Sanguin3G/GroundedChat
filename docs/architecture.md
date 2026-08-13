@@ -12,6 +12,7 @@ config/
 groundedchat/
     apps/chat       conversations, messages, generation
     apps/knowledge  knowledge bases, documents, ingestion, retrieval
+    apps/evaluation checkpointed benchmark and report tooling
     templates       shared templates
     static          first-party CSS/JS source and generated assets
 
@@ -77,8 +78,10 @@ question
   -> Balanced, Strict, or Hybrid retrieval
   -> evidence IDs E1, E2, ...
   -> structured grounded Gemini generation
-  -> citation validation
-  -> grounded answer or abstention
+  -> local structural citation validation
+  -> claim-level grounding verifier
+  -> at most one mode-specific repair
+  -> grounded answer, safe partial answer, or abstention
   -> persisted Message + retrieval diagnostics
 ```
 
@@ -92,9 +95,16 @@ claim. Explore is an optional modifier for Balanced and Hybrid only.
 
 All three modes use the visible retrieval stages: candidate retrieval,
 relevance gating, MMR-style diversity, retained evidence, grounded generation,
-and citation validation. The mode-specific thresholds and candidate budgets
-are configurable; Day 3 evaluation will tune them against the fictional
-corpora rather than treating a single score as universal.
+local citation validation, and claim-level verification. Balanced preserves
+supported content and can return a repaired partial answer. Strict repairs once
+and fails closed if company claims remain unsupported. Hybrid verifies every
+company-specific claim while keeping clearly separated general context allowed.
+The verifier receives only the question, selected base, retained evidence,
+metadata, answer, status, and citations; it never receives hidden reasoning.
+
+Retrieval thresholds and candidate budgets are centralized and calibrated with
+the tracked `evaluation/cases/groundedchat_v1.yaml` dataset. The evaluation
+tooling is developer-only; it is not another runtime web architecture.
 
 Raw embedding vectors never enter SQLite. Chroma collection metadata records
 the knowledge-base identity, embedding model, dimensions, cosine metric, and
@@ -108,9 +118,10 @@ context. They are not indexed. Day 2 knowledge documents are reusable,
 extractable text sources and are not silently sent as chat attachments.
 
 Google Search grounding is a separate optional web-source capability and is
-off. It cannot rescue a selected knowledge base. Post-generation claim
-verification, evaluation, Search execution, Codex, streaming, and GraphRAG
-remain Day 3 or later work.
+off. It cannot rescue a selected knowledge base. Audio knowledge, the
+lightweight evidence graph, and RAG Lab are implemented Day 3.5 extensions.
+Search execution, Codex, streaming, video/YouTube, agents, and full GraphRAG
+remain deferred.
 
 Permanent conversation deletion removes local ad-hoc chat attachment files;
 it does not remove reusable knowledge documents or Chroma collections.
@@ -126,14 +137,27 @@ Conversation rename state and Knowledge-pane expansion are separate from
 canonical selected-source state: the former is persisted/transient UI state,
 while the latter determines retrieval routing.
 
-Day 2.5 interaction refinements keep Process details as native
+Day 3.5 interaction refinements keep Process details as native
 `details`/`summary` disclosures keyed by message ID. Sidebar Conversations and
 Knowledge sections use the same local disclosure pattern. Both sections start
 open and use proportional flex space; their conversation/knowledge lists are
 the actual scroll containers, so long content cannot overlap the sibling
 section or footer. Closing one section reallocates its space to the other.
-Settings use a local dirty snapshot and an explicit submit. The save response
-targets only a small status fragment plus the dependent controls and composer
-summary; it never replaces the settings pane or message list. Below the wide
-desktop breakpoint, the existing settings pane becomes a right-side drawer
-rather than disappearing.
+Run Settings auto-persist on control change. The response targets only a small
+status fragment plus dependent controls and the composer summary; it never
+replaces the settings pane or message list. Requests use `queue last`, and the
+server normalizes only direct dependencies. Below the wide desktop breakpoint,
+the existing settings pane becomes a right-side drawer rather than
+disappearing.
+
+Audio knowledge follows the same selected-KB boundary:
+
+```text
+audio upload -> timestamped transcription -> transcript sidecar
+  -> timestamp-aware chunks -> Gemini Embedding 2 @ 768
+  -> selected Chroma collection -> normal retrieval / citation / verification
+```
+
+The experimental RAG Lab adds a separate evidence path rather than a fourth
+trust mode: vector seeds -> bounded one-hop SQLite graph expansion ->
+evidence-backed nodes and edges -> inspectable comparison.

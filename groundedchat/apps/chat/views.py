@@ -55,8 +55,11 @@ def new_conversation(request: HttpRequest) -> HttpResponse:
     conversation = Conversation.objects.create()
     location = reverse("chat:conversation", args=(conversation.pk,))
     if _is_htmx(request):
-        response = HttpResponse(status=204)
-        response["HX-Redirect"] = location
+        response = _render_workspace(request, conversation, result="success")
+        response["HX-Push-Url"] = location
+        response["HX-Trigger"] = json.dumps(
+            {"groundedchat:conversation-created": {"conversationId": conversation.pk}}
+        )
         return response
     return redirect(location)
 

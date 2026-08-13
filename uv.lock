@@ -573,6 +573,7 @@ dependencies = [
     { name = "markdown" },
     { name = "pypdf" },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -595,6 +596,7 @@ requires-dist = [
     { name = "markdown", specifier = ">=3.8,<4" },
     { name = "pypdf", specifier = ">=6.0,<7" },
     { name = "python-dotenv", specifier = ">=1.1,<2" },
+    { name = "pyyaml", specifier = ">=6,<7" },
 ]
 
 [package.metadata.requires-dev]

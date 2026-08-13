@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import PurePath
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
 from django.http import HttpRequest, HttpResponse
@@ -15,6 +16,7 @@ from groundedchat.apps.chat.providers import ProviderError
 
 from .models import KnowledgeBase, KnowledgeDocument
 from .services.exploration import generate_starter_questions
+from .services.graph import compare_retrieval
 from .services.indexing import (
     IndexingError,
     checksum_bytes,
@@ -29,6 +31,12 @@ SUPPORTED_MIME_TYPES = {
     "text/plain": "txt",
     "text/markdown": "md",
     "text/x-markdown": "md",
+    "audio/mpeg": "audio",
+    "audio/wav": "audio",
+    "audio/x-wav": "audio",
+    "audio/mp4": "audio",
+    "audio/x-m4a": "audio",
+    "audio/m4a": "audio",
 }
 
 
@@ -47,6 +55,48 @@ def create_knowledge_base(request: HttpRequest) -> HttpResponse:
         request,
         notice="Knowledge base created.",
         added_knowledge_base=knowledge_base,
+    )
+
+
+def lab(request: HttpRequest) -> HttpResponse:
+    knowledge_bases = KnowledgeBase.objects.all()
+    selected_id = request.POST.get("knowledge_base") or request.GET.get(
+        "knowledge_base"
+    )
+    selected = (
+        knowledge_bases.filter(pk=selected_id).first()
+        if selected_id
+        else knowledge_bases.first()
+    )
+    comparison = None
+    query = ""
+    if request.method == "POST" and selected is not None:
+        query = " ".join(request.POST.get("query", "").split())
+        if query:
+            embedding_provider = vector_store = None
+            if getattr(settings, "GROUNDEDCHAT_FAKE_PROVIDER", False):
+                from .services.fake_runtime import (
+                    FakeBrowserVectorStore,
+                    FakeEmbeddingProvider,
+                )
+
+                embedding_provider = FakeEmbeddingProvider()
+                vector_store = FakeBrowserVectorStore()
+            comparison = compare_retrieval(
+                selected,
+                query,
+                embedding_provider=embedding_provider,
+                vector_store=vector_store,
+            )
+    return render(
+        request,
+        "knowledge/lab.html",
+        {
+            "knowledge_bases": knowledge_bases,
+            "selected_knowledge_base": selected,
+            "comparison": comparison,
+            "lab_query": query,
+        },
     )
 
 
@@ -81,7 +131,7 @@ def upload_document(request: HttpRequest, knowledge_base_id: int) -> HttpRespons
     uploaded = request.FILES.get("document")
     if uploaded is None:
         return _panel_response(
-            request, error_message="Choose a PDF, TXT, or Markdown file."
+            request, error_message="Choose a PDF, TXT, Markdown, MP3, WAV, or M4A file."
         )
     try:
         document = _create_document(
@@ -109,6 +159,12 @@ def delete_document(request: HttpRequest, document_id: int) -> HttpResponse:
     try:
         ChromaKnowledgeStore().delete_document(document.knowledge_base, document.pk)
         document.file.delete(save=False)
+        if document.transcript_path:
+            from django.conf import settings
+
+            transcript = settings.MEDIA_ROOT / document.transcript_path
+            if transcript.is_file():
+                transcript.unlink()
         title = document.title
         document.delete()
     except Exception:
@@ -137,6 +193,10 @@ def _create_document(
     uploaded.seek(0)
     if document_type == "pdf" and not data.startswith(b"%PDF-"):
         raise ValueError("The PDF signature is invalid.")
+    if document_type == "audio" and not _looks_like_audio(
+        uploaded.name, data, mime_type
+    ):
+        raise ValueError("The audio file signature is invalid.")
     checksum = checksum_bytes(data)
     if KnowledgeDocument.objects.filter(
         knowledge_base=knowledge_base,
@@ -187,3 +247,22 @@ def _unique_slug(name: str) -> str:
         slug = f"{base}-{index}"
         index += 1
     return slug
+
+
+def _looks_like_audio(name: str, data: bytes, mime_type: str) -> bool:
+    suffix = PurePath(name).suffix.lower()
+    if suffix == ".wav" or mime_type in {"audio/wav", "audio/x-wav"}:
+        return data[:4] == b"RIFF" and data[8:12] == b"WAVE"
+    if suffix == ".mp3" or mime_type == "audio/mpeg":
+        return data.startswith(b"ID3") or data[:2] in {
+            b"\xff\xfb",
+            b"\xff\xf3",
+            b"\xff\xf2",
+        }
+    if suffix in {".m4a", ".mp4"} or mime_type in {
+        "audio/mp4",
+        "audio/x-m4a",
+        "audio/m4a",
+    }:
+        return len(data) >= 12 and data[4:8] == b"ftyp"
+    return False

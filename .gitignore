@@ -18,6 +18,10 @@ data/media/
 # Local Chroma persistence; retain the directory marker only.
 data/chroma/*
 !data/chroma/.gitkeep
+data/evaluation/*
+!data/evaluation/.gitkeep
+output/playwright/*
+.playwright-cli/
 
 # Generated frontend files and dependencies
 node_modules/

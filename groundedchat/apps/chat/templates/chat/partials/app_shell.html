@@ -122,6 +122,25 @@
                             <p><span class="inline-status {% if grounding.answer_status == 'insufficient' %}inline-status--warning{% else %}inline-status--good{% endif %}">Status</span> {{ grounding.answer_status|default:"insufficient"|title }}</p>
                             <p><span class="inline-status inline-status--muted">Retrieval</span> {{ grounding.candidate_count }} candidates · {{ grounding.retained_count }} retained</p>
                             <p><span class="inline-status inline-status--muted">Embedding</span> {{ grounding.embedding_model }} · {{ grounding.embedding_dimensions }}d</p>
+                            {% with verification=grounding.verification %}
+                              {% if verification %}
+                                <div class="verification-diagnostic verification-diagnostic--{{ verification.state }}">
+                                  <h2>Grounding verification</h2>
+                                  {% if verification.state == "passed" %}
+                                    <p><span class="inline-status inline-status--good">Passed</span> Grounding check passed</p>
+                                    <p class="muted-copy">Company claims checked against retained evidence.</p>
+                                  {% elif verification.state == "repaired" %}
+                                    <p><span class="inline-status inline-status--good">Repaired</span> Repair applied</p>
+                                    <p class="muted-copy">One unsupported or incomplete claim was removed or corrected before display.</p>
+                                  {% elif verification.state == "failed" %}
+                                    <p><span class="inline-status inline-status--warning">Failed</span> Final action: abstained</p>
+                                  {% else %}
+                                    <p><span class="inline-status inline-status--warning">Unavailable</span> Verification could not be completed</p>
+                                    {% if verification.final_action == "kept_structural_grounding" %}<p class="muted-copy">Balanced kept structurally valid citations and marked this limitation.</p>{% endif %}
+                                  {% endif %}
+                                </div>
+                              {% endif %}
+                            {% endwith %}
                           {% endif %}
                         {% else %}
                           <p><span class="inline-status inline-status--muted">Knowledge</span> None — General Gemini</p>
@@ -140,7 +159,18 @@
                           <article class="evidence-row" id="evidence-{{ message.pk }}-{{ source.evidence_id }}">
                             <div class="evidence-row__heading"><strong>{{ source.evidence_id }} · {{ source.title }}</strong><span>{{ source.similarity|floatformat:3 }} similarity</span></div>
                             <small>{% if source.page_number %}p.{{ source.page_number }} · {% endif %}{{ source.original_filename }}</small>
-                            <p>{{ source.excerpt }}</p>
+                            <p class="evidence-preview">{{ source.excerpt|evidence_preview }}</p>
+                            {% if source.full_text %}
+                              <details class="evidence-expansion">
+                                <summary>Read full evidence <span>{{ source.full_text|wordcount }} words</span></summary>
+                                <div class="evidence-full markdown-body">{{ source.full_text|markdown_safe }}</div>
+                              </details>
+                            {% endif %}
+                            {% if source.source_kind == "audio" and source.source_url %}
+                              <small class="audio-source-range">Transcript · {{ source.start_seconds|floatformat:0 }}s–{{ source.end_seconds|floatformat:0 }}s</small>
+                              <audio id="audio-{{ message.pk }}-{{ source.evidence_id }}" class="evidence-audio" controls preload="none" src="{{ source.source_url }}"></audio>
+                              <button class="quiet-button audio-play-button" type="button" data-audio-start="{{ source.start_seconds }}" data-audio-target="audio-{{ message.pk }}-{{ source.evidence_id }}">Play from {{ source.start_seconds|floatformat:0 }}s</button>
+                            {% endif %}
                           </article>
                         {% endfor %}
                       </div>
@@ -214,7 +244,7 @@
         data-conversation-id="{{ conversation.pk }}"
         x-data="composerState({ conversationId: {{ conversation.pk }} })"
         @input="handleInput($event)"
-        @submit="prepareSubmit($event)"
+         @submit="prepareSubmit($event)"
       >
         {% csrf_token %}
         <label class="visually-hidden" for="prompt">Message</label>
@@ -232,12 +262,40 @@
         <p class="composer-inline-error" x-show="clientError" x-cloak role="alert" x-text="clientError"></p>
         <div class="composer-toolbar">
           <div class="composer-tools">
-            <label class="icon-button" for="attachments" title="Attach image or PDF">
-              <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-attachment"></use></svg>
-              <span class="visually-hidden">Attach image or PDF</span>
-            </label>
+            <div
+              class="attachment-menu"
+              x-init="uploadMenuOpen = false"
+              @click.outside="uploadMenuOpen = false"
+              @keydown.escape.stop="uploadMenuOpen = false"
+              @htmx:before-request.window="uploadMenuOpen = false"
+              @htmx:before-swap.window="uploadMenuOpen = false"
+            >
+              <button
+                type="button"
+                class="composer-add-button"
+                aria-label="Add an attachment"
+                aria-controls="attachment-menu-panel"
+                :aria-expanded="uploadMenuOpen.toString()"
+                @click="uploadMenuOpen = !uploadMenuOpen"
+              >
+                <svg class="utility-icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+              </button>
+              <div id="attachment-menu-panel" class="attachment-menu__panel" x-show="uploadMenuOpen" x-cloak style="display: none" x-transition.opacity.scale.origin.bottom.left>
+                <p class="attachment-menu__eyebrow">Add to this turn</p>
+                <label class="attachment-menu__item" for="attachments" @click="uploadMenuOpen = false">
+                  <span class="attachment-menu__icon" aria-hidden="true">
+                    <svg class="utility-icon"><use href="#icon-upload"></use></svg>
+                  </span>
+                  <span class="attachment-menu__copy">
+                    <strong>Upload files</strong>
+                    <small>PNG, JPEG, WEBP, or PDF</small>
+                  </span>
+                </label>
+                <p class="attachment-menu__note">Up to 15 MB per file · sent with this message</p>
+              </div>
+            </div>
             <input id="attachments" name="attachments" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple x-ref="attachments" @change="selectFiles($event)">
-            <span class="composer-hint">Images and PDFs stay attached to this turn</span>
+            <span class="composer-hint">Files stay attached to this turn</span>
           </div>
           <div id="composer-settings" class="composer-submit-group run-context-summary" aria-live="polite">
             <span class="run-context-summary__text" title="Change this in Run Settings">{{ model_label|cut:"Gemini " }} · {{ thinking_label|cut:"Model " }} · {{ source_label }}{% if selected_knowledge_base %} · {{ strategy_label }}{% if exploration_effective %} · Explore{% endif %}{% endif %}</span>
@@ -270,7 +328,7 @@
       hx-swap="outerHTML"
       hx-select="#settings-save-status"
       hx-select-oob="#settings-knowledge-controls:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML"
-      hx-trigger="submit"
+        hx-trigger="change from:select, change from:input[type=checkbox]"
       hx-sync="this:queue last"
       data-chat-action="settings"
       data-conversation-id="{{ conversation.pk }}"
@@ -329,10 +387,7 @@
       </div>
       <div class="settings-save-row">
         <div id="settings-save-status" class="settings-save-status" role="status" aria-live="polite">{{ settings_status|default:"Saved" }}</div>
-        <button id="save-settings-button" class="object-button object-button--settings-save" type="submit" data-settings-save disabled aria-disabled="true">
-          <svg class="utility-icon" aria-hidden="true"><use href="#icon-save"></use></svg>
-          <span>Save settings</span>
-        </button>
+        <span class="settings-save-note">Changes save automatically</span>
       </div>
     </form>
 
@@ -350,7 +405,7 @@
       <div class="legend-row"><h3 id="capability-heading">Capabilities</h3><span class="setting-note">Day 2</span></div>
       <div class="capability-row"><span class="status-dot {% if selected_knowledge_base %}status-dot--good{% else %}status-dot--muted{% endif %}"></span><span><strong>Knowledge</strong><small>{% if selected_knowledge_base %}{{ selected_knowledge_base.name }} · {{ strategy_label }}{% else %}None — General Gemini · grounding off{% endif %}</small></span></div>
       <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Google Search</strong><small>Off · controlled RAG baseline</small></span></div>
-      <div class="capability-row"><span class="status-dot status-dot--good"></span><span><strong>Process metadata</strong><small>Provider response only</small></span></div>
+      <div class="capability-row"><span class="status-dot status-dot--good"></span><span><strong>Process metadata</strong><small>Provider + grounding checks</small></span></div>
     </section>
 
     <section class="settings-note-block">

@@ -70,6 +70,7 @@ class KnowledgeDocument(models.Model):
     page_count = models.PositiveIntegerField(null=True, blank=True)
     chunk_count = models.PositiveIntegerField(default=0)
     document_type = models.CharField(max_length=16)
+    transcript_path = models.CharField(max_length=255, blank=True)
     is_overview = models.BooleanField(default=False)
     version = models.CharField(max_length=80, blank=True)
     effective_date = models.DateField(null=True, blank=True)
@@ -91,3 +92,47 @@ class KnowledgeDocument(models.Model):
 
     def __str__(self) -> str:
         return f"{self.knowledge_base.name}: {self.title}"
+
+
+class KnowledgeGraphNode(models.Model):
+    knowledge_base = models.ForeignKey(
+        KnowledgeBase, on_delete=models.CASCADE, related_name="graph_nodes"
+    )
+    key = models.CharField(max_length=180)
+    label = models.CharField(max_length=180)
+    node_type = models.CharField(max_length=40, default="concept")
+    properties = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("node_type", "label", "id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("knowledge_base", "key"), name="unique_graph_node_per_base"
+            )
+        ]
+
+
+class KnowledgeGraphEdge(models.Model):
+    knowledge_base = models.ForeignKey(
+        KnowledgeBase, on_delete=models.CASCADE, related_name="graph_edges"
+    )
+    source_node = models.ForeignKey(
+        KnowledgeGraphNode, on_delete=models.CASCADE, related_name="outgoing_edges"
+    )
+    target_node = models.ForeignKey(
+        KnowledgeGraphNode, on_delete=models.CASCADE, related_name="incoming_edges"
+    )
+    relation_type = models.CharField(max_length=60)
+    evidence_document = models.ForeignKey(
+        KnowledgeDocument, on_delete=models.CASCADE, related_name="graph_edges"
+    )
+    evidence_chunk_id = models.CharField(max_length=180)
+    evidence_excerpt = models.TextField(blank=True)
+    properties = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("relation_type", "id")

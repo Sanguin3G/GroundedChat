@@ -130,6 +130,16 @@ they never consume Gemini quota.
 - minimize dependencies;
 - do not claim checks passed unless they were executed.
 
+Stable Day 3.5 rules:
+
+- Run Settings changes auto-persist through targeted HTMX updates; unrelated
+  message and disclosure state remains mounted and user-controlled.
+- Audio evidence keeps timestamp provenance from transcript through citation.
+- Every graph relationship requires a selected-KB evidence document/chunk.
+- Graph retrieval is an experiment, not a fourth trust mode.
+- Automated tests remain quota-free and use fake audio, graph, generation,
+  verifier, and embedding providers.
+
 ## Scope discipline
 
 Do not add authentication, PostgreSQL, pgvector, Redis, Celery, Docker,

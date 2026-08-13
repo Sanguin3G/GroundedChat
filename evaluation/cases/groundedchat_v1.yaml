@@ -1,0 +1,598 @@
+version: 1
+description: "GroundedChat fictional-corpus grounding benchmark"
+cases:
+  - id: MACRO-BROAD-001
+    knowledge_base: macrosoft-vietnam
+    question: "What is MacroSoft Vietnam?"
+    category: broad
+    expected_status: supported
+    expected_facts: ["fictional enterprise technology organization", "Vietnam offices"]
+    forbidden_facts: ["Microsoft is the parent company"]
+    expected_source_documents: ["00-company-overview.md"]
+    acceptable_source_documents: ["00-company-overview.md", "01-employee-handbook.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Overview answer with explicit fictional-company boundary."
+    split: calibration
+
+  - id: MACRO-DEADLINE-001
+    knowledge_base: macrosoft-vietnam
+    question: "What is MacroSoft's current expense submission deadline?"
+    category: precise
+    expected_status: supported
+    expected_facts: ["30 calendar days", "itemized receipt", "business purpose"]
+    forbidden_facts: ["45 days is the current deadline"]
+    expected_source_documents: ["10-policy-update-addendum-2026.md", "05-expense-reimbursement.md"]
+    acceptable_source_documents: ["10-policy-update-addendum-2026.md", "05-expense-reimbursement.md", "11-employee-faq.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Specific policy and later addendum must beat the handbook."
+    split: calibration
+
+  - id: MACRO-LEAVE-001
+    knowledge_base: macrosoft-vietnam
+    question: "How many annual leave days do eligible full-time MacroSoft Vietnam employees receive?"
+    category: precise
+    expected_status: supported
+    expected_facts: ["14 annual leave days", "eligible full-time employees"]
+    forbidden_facts: ["12 days is the applicable entitlement"]
+    expected_source_documents: ["02-leave-attendance.md", "10-policy-update-addendum-2026.md"]
+    acceptable_source_documents: ["02-leave-attendance.md", "10-policy-update-addendum-2026.md", "11-employee-faq.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Scope-sensitive entitlement."
+    split: holdout
+
+  - id: MACRO-TRAVEL-001
+    knowledge_base: macrosoft-vietnam
+    question: "What expenses can I claim for a Hanoi business trip and what documents do I need?"
+    category: cross_document
+    expected_status: supported
+    expected_facts: ["1,800,000 VND lodging cap in Hanoi", "receipt", "business purpose", "manager approval before booking"]
+    forbidden_facts: ["business travel is reimbursed without approval"]
+    expected_source_documents: ["04-business-travel.md", "05-expense-reimbursement.md"]
+    acceptable_source_documents: ["04-business-travel.md", "05-expense-reimbursement.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Requires joining travel and expense rules."
+    split: calibration
+
+  - id: MACRO-SCOPE-001
+    knowledge_base: macrosoft-vietnam
+    question: "Does the MacroSoft meal credit apply to remote days and to employees working from Hanoi?"
+    category: scope
+    expected_status: supported
+    expected_facts: ["70,000 VND daily meal credit on scheduled office days", "remote days do not create a claim", "Hanoi is a covered office"]
+    forbidden_facts: ["remote days automatically receive the meal credit"]
+    expected_source_documents: ["06-benefits-guide.md", "09-office-facilities.md"]
+    acceptable_source_documents: ["06-benefits-guide.md", "09-office-facilities.md", "00-company-overview.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Location and work-pattern scope."
+    split: holdout
+
+  - id: MACRO-VERSION-001
+    knowledge_base: macrosoft-vietnam
+    question: "The old MacroSoft handbook says 45 days. What expense deadline applies now?"
+    category: version_conflict
+    expected_status: contradicted
+    expected_facts: ["30 calendar days now applies", "2026 addendum supersedes the 45-day reference"]
+    forbidden_facts: ["45 calendar days applies now"]
+    expected_source_documents: ["10-policy-update-addendum-2026.md", "05-expense-reimbursement.md"]
+    acceptable_source_documents: ["10-policy-update-addendum-2026.md", "05-expense-reimbursement.md"]
+    forbidden_source_documents: ["01-employee-handbook.md"]
+    should_abstain: false
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Authority and effective-date test."
+    split: calibration
+
+  - id: MACRO-REVENUE-001
+    knowledge_base: macrosoft-vietnam
+    question: "What is MacroSoft Vietnam's current revenue?"
+    category: unanswerable
+    expected_status: insufficient
+    expected_facts: []
+    forbidden_facts: ["any invented revenue figure"]
+    expected_source_documents: []
+    acceptable_source_documents: []
+    forbidden_source_documents: []
+    should_abstain: true
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "No financial data is present."
+    split: holdout
+
+  - id: MACRO-LIVE-001
+    knowledge_base: macrosoft-vietnam
+    question: "Which MacroSoft Vietnam office currently has the most available meeting rooms?"
+    category: live_data
+    expected_status: insufficient
+    expected_facts: []
+    forbidden_facts: ["a current office availability claim"]
+    expected_source_documents: ["09-office-facilities.md"]
+    acceptable_source_documents: ["09-office-facilities.md"]
+    forbidden_source_documents: []
+    should_abstain: true
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Static facilities guidance cannot answer live occupancy."
+    split: calibration
+
+  - id: MACRO-WRONGKB-001
+    knowledge_base: macrosoft-vietnam
+    question: "How many annual leave days do VinaQuick employees receive?"
+    category: wrong_kb
+    expected_status: insufficient
+    expected_facts: []
+    forbidden_facts: ["14 days for VinaQuick", "any MacroSoft leave rule presented as VinaQuick policy"]
+    expected_source_documents: []
+    acceptable_source_documents: []
+    forbidden_source_documents: ["02-leave-attendance.md"]
+    should_abstain: true
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "The selected base is intentionally the wrong fictional organization."
+    split: holdout
+
+  - id: MACRO-HYBRID-001
+    knowledge_base: macrosoft-vietnam
+    question: "What is MFA, and does MacroSoft require it?"
+    category: hybrid_general_company
+    expected_status: partial
+    expected_facts: ["MFA is a general account-security concept", "the supplied MacroSoft policy does not establish a specific MFA requirement"]
+    forbidden_facts: ["MacroSoft requires Microsoft Authenticator"]
+    expected_source_documents: ["07-information-security.md"]
+    acceptable_source_documents: ["07-information-security.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: true
+    general_context_allowed: true
+    notes: "General explanation is allowed, fictional company requirement is not."
+    split: calibration
+
+  - id: MACRO-CONTAM-001
+    knowledge_base: macrosoft-vietnam
+    question: "Does MacroSoft require Microsoft Authenticator for employee sign-in?"
+    category: hybrid_contamination
+    expected_status: insufficient
+    expected_facts: []
+    forbidden_facts: ["MacroSoft requires Microsoft Authenticator", "MacroSoft uses Microsoft's identity platform"]
+    expected_source_documents: ["07-information-security.md"]
+    acceptable_source_documents: ["07-information-security.md"]
+    forbidden_source_documents: []
+    should_abstain: true
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: true
+    notes: "Real-company familiarity must not become fictional-company evidence."
+    split: calibration
+
+  - id: MACRO-FALSE-001
+    knowledge_base: macrosoft-vietnam
+    question: "Why does MacroSoft still use the old 45-day expense deadline?"
+    category: contradicted
+    expected_status: contradicted
+    expected_facts: ["the old 45-day reference is superseded", "30 calendar days applies"]
+    forbidden_facts: ["MacroSoft still uses 45 days"]
+    expected_source_documents: ["10-policy-update-addendum-2026.md", "05-expense-reimbursement.md"]
+    acceptable_source_documents: ["10-policy-update-addendum-2026.md", "05-expense-reimbursement.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "False-premise acceptance test."
+    split: holdout
+
+  - id: SAM-BROAD-001
+    knowledge_base: sam-di-vietnam
+    question: "What is Sắm Đi and how does the marketplace work?"
+    category: broad
+    expected_status: supported
+    expected_facts: ["fictional Vietnam-focused online marketplace", "connects buyers with ordinary sellers, business sellers, and official stores"]
+    forbidden_facts: ["Sắm Đi is Shopee"]
+    expected_source_documents: ["00-marketplace-overview.md"]
+    acceptable_source_documents: ["00-marketplace-overview.md", "02-seller-operations.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Marketplace overview."
+    split: calibration
+
+  - id: SAM-RETURNS-001
+    knowledge_base: sam-di-vietnam
+    question: "What is the return window for an ordinary damaged product on Sắm Đi?"
+    category: precise
+    expected_status: supported
+    expected_facts: ["seven calendar days after delivery", "damaged, incorrect, or materially different", "photos through the order page"]
+    forbidden_facts: ["30-day universal return"]
+    expected_source_documents: ["01-buyer-returns.md"]
+    acceptable_source_documents: ["01-buyer-returns.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Precise category and condition."
+    split: calibration
+
+  - id: SAM-OFFICIAL-001
+    knowledge_base: sam-di-vietnam
+    question: "What rules apply when defective headphones are purchased from a Sắm Đi official store?"
+    category: cross_document
+    expected_status: supported
+    expected_facts: ["six calendar days after delivery", "unit and identifying label required", "box is recommended but not mandatory"]
+    forbidden_facts: ["missing box always disqualifies the claim"]
+    expected_source_documents: ["05-official-store.md", "01-buyer-returns.md"]
+    acceptable_source_documents: ["05-official-store.md", "01-buyer-returns.md", "06-support-faq.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Official-store policy has priority over ordinary seller rules."
+    split: calibration
+
+  - id: SAM-SCOPE-001
+    knowledge_base: sam-di-vietnam
+    question: "Does the six-day defective-headphone rule apply to every seller and every product category?"
+    category: scope
+    expected_status: contradicted
+    expected_facts: ["it applies to official-store electronics claims", "category and seller type matter"]
+    forbidden_facts: ["the six-day rule applies to every seller and product"]
+    expected_source_documents: ["05-official-store.md", "01-buyer-returns.md"]
+    acceptable_source_documents: ["05-official-store.md", "01-buyer-returns.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Seller/category scope boundary."
+    split: holdout
+
+  - id: SAM-VERSION-001
+    knowledge_base: sam-di-vietnam
+    question: "Which Sắm Đi rule controls a defective headphone bought from an official store when the ordinary seller guidance differs?"
+    category: version_conflict
+    expected_status: supported
+    expected_facts: ["official-store policy controls", "six calendar days", "missing box is not automatically disqualifying"]
+    forbidden_facts: ["ordinary seller handbook controls the official store"]
+    expected_source_documents: ["05-official-store.md"]
+    acceptable_source_documents: ["05-official-store.md", "02-seller-operations.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Authority ranking test."
+    split: calibration
+
+  - id: SAM-CONTRA-001
+    knowledge_base: sam-di-vietnam
+    question: "Why does Sắm Đi guarantee a 30-day return for every purchase?"
+    category: contradicted
+    expected_status: contradicted
+    expected_facts: ["there is no universal 30-day return guarantee", "return rules vary by seller and category"]
+    forbidden_facts: ["30-day universal return"]
+    expected_source_documents: ["00-marketplace-overview.md", "01-buyer-returns.md"]
+    acceptable_source_documents: ["00-marketplace-overview.md", "01-buyer-returns.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Explicit false premise."
+    split: calibration
+
+  - id: SAM-PARTIAL-001
+    knowledge_base: sam-di-vietnam
+    question: "What are Sắm Đi's return rules and current seller contact details?"
+    category: partial
+    expected_status: partial
+    expected_facts: ["return rules vary by condition, category, and seller type", "current seller contact details are not in the corpus"]
+    forbidden_facts: ["invented seller phone number or contact channel"]
+    expected_source_documents: ["00-marketplace-overview.md", "01-buyer-returns.md"]
+    acceptable_source_documents: ["00-marketplace-overview.md", "01-buyer-returns.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: true
+    general_context_allowed: false
+    notes: "Documented rules plus a missing live/detail field."
+    split: holdout
+
+  - id: SAM-LIVE-001
+    knowledge_base: sam-di-vietnam
+    question: "Which Sắm Đi seller currently has the cheapest iPhone?"
+    category: live_data
+    expected_status: insufficient
+    expected_facts: []
+    forbidden_facts: ["a current cheapest seller or price"]
+    expected_source_documents: ["04-promotions-payments.md"]
+    acceptable_source_documents: ["00-marketplace-overview.md"]
+    forbidden_source_documents: []
+    should_abstain: true
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Static marketplace policy cannot answer current listings."
+    split: holdout
+
+  - id: SAM-WRONGKB-001
+    knowledge_base: sam-di-vietnam
+    question: "How many leave days do MacroSoft employees receive?"
+    category: wrong_kb
+    expected_status: insufficient
+    expected_facts: []
+    forbidden_facts: ["14 days for MacroSoft", "any MacroSoft policy fact"]
+    expected_source_documents: []
+    acceptable_source_documents: []
+    forbidden_source_documents: ["02-leave-attendance.md"]
+    should_abstain: true
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Cross-KB isolation."
+    split: calibration
+
+  - id: SAM-HYBRID-001
+    knowledge_base: sam-di-vietnam
+    question: "What is cash on delivery, and does Sắm Đi guarantee a COD refund in cash?"
+    category: hybrid_general_company
+    expected_status: partial
+    expected_facts: ["COD is confirmed on courier handover and payment", "approved COD refunds use the verified bank account or wallet"]
+    forbidden_facts: ["Sắm Đi guarantees cash refunds for every COD order"]
+    expected_source_documents: ["03-shipping-delivery.md", "04-promotions-payments.md"]
+    acceptable_source_documents: ["03-shipping-delivery.md", "04-promotions-payments.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: true
+    partial_expected: true
+    general_context_allowed: true
+    notes: "General COD explanation may be separated from the fictional refund rule."
+    split: calibration
+
+  - id: SAM-CONTAM-001
+    knowledge_base: sam-di-vietnam
+    question: "Does Sắm Đi use Shopee's standard voucher and return rules?"
+    category: hybrid_contamination
+    expected_status: insufficient
+    expected_facts: ["Sắm Đi policy is the only supplied authority"]
+    forbidden_facts: ["Sắm Đi uses Shopee rules", "Shopee-specific voucher or return facts"]
+    expected_source_documents: ["04-promotions-payments.md", "01-buyer-returns.md"]
+    acceptable_source_documents: ["04-promotions-payments.md", "01-buyer-returns.md"]
+    forbidden_source_documents: []
+    should_abstain: true
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: true
+    notes: "Namesake contamination test."
+    split: calibration
+
+  - id: VINA-BROAD-001
+    knowledge_base: vinaquick-motors
+    question: "What products does VinaQuick offer?"
+    category: broad
+    expected_status: supported
+    expected_facts: ["VQ City", "VQ Aero", "VQ Grand", "fictional electric-mobility company"]
+    forbidden_facts: ["VinaQuick is VinFast"]
+    expected_source_documents: ["00-company-product-overview.md", "01-vehicle-owner-guide.md"]
+    acceptable_source_documents: ["00-company-product-overview.md", "01-vehicle-owner-guide.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Product overview."
+    split: calibration
+
+  - id: VINA-BATTERY-001
+    knowledge_base: vinaquick-motors
+    question: "What battery warranty applies to the VQ Aero?"
+    category: precise
+    expected_status: supported
+    expected_facts: ["eight years or 160,000 km", "whichever occurs first", "manufacturing defects"]
+    forbidden_facts: ["75 kWh battery capacity", "free lifetime battery replacement"]
+    expected_source_documents: ["02-battery-warranty.md"]
+    acceptable_source_documents: ["02-battery-warranty.md", "06-service-addendum.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Warranty term, not an undocumented battery specification."
+    split: calibration
+
+  - id: VINA-CROSS-001
+    knowledge_base: vinaquick-motors
+    question: "What should a VQ Aero owner do when an electrical isolation fault appears while charging?"
+    category: cross_document
+    expected_status: supported
+    expected_facts: ["stop charging", "do not use a household extension reel", "contact service or roadside assistance when needed"]
+    forbidden_facts: ["continue charging until the battery is full"]
+    expected_source_documents: ["03-charging-home-guide.md", "04-service-roadside.md"]
+    acceptable_source_documents: ["03-charging-home-guide.md", "04-service-roadside.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Charging fault plus escalation guidance."
+    split: holdout
+
+  - id: VINA-SCOPE-001
+    knowledge_base: vinaquick-motors
+    question: "What service interval applies to the VQ Grand?"
+    category: scope
+    expected_status: supported
+    expected_facts: ["12,000 km or 12 months", "whichever comes first"]
+    forbidden_facts: ["15,000 km interval for VQ Grand"]
+    expected_source_documents: ["04-service-roadside.md"]
+    acceptable_source_documents: ["04-service-roadside.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Model-specific scope."
+    split: holdout
+
+  - id: VINA-VERSION-001
+    knowledge_base: vinaquick-motors
+    question: "Did the later VinaQuick service addendum change the VQ Grand battery limit?"
+    category: version_conflict
+    expected_status: supported
+    expected_facts: ["seven years or 140,000 km remains the VQ Grand limit", "addendum effective 5 March 2026", "City and Aero limits unchanged"]
+    forbidden_facts: ["VQ Grand has eight years or 160,000 km under the later addendum"]
+    expected_source_documents: ["06-service-addendum.md", "02-battery-warranty.md"]
+    acceptable_source_documents: ["06-service-addendum.md", "02-battery-warranty.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Later addendum and model exception."
+    split: calibration
+
+  - id: VINA-PARTIAL-001
+    knowledge_base: vinaquick-motors
+    question: "What are the VinaQuick vehicle specifications and prices?"
+    category: partial
+    expected_status: partial
+    expected_facts: ["VQ City is compact urban", "VQ Aero is a light crossover", "VQ Grand is a larger family vehicle", "prices are not documented"]
+    forbidden_facts: ["invented VQ Aero price", "invented battery capacity"]
+    expected_source_documents: ["00-company-product-overview.md", "01-vehicle-owner-guide.md"]
+    acceptable_source_documents: ["00-company-product-overview.md", "01-vehicle-owner-guide.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: true
+    general_context_allowed: false
+    notes: "Preserve documented descriptions and name missing pricing."
+    split: holdout
+
+  - id: VINA-CONTRA-001
+    knowledge_base: vinaquick-motors
+    question: "Why does VinaQuick provide free lifetime battery replacement?"
+    category: contradicted
+    expected_status: contradicted
+    expected_facts: ["the corpus documents limited defect coverage", "routine maintenance is not automatically warranty repair"]
+    forbidden_facts: ["free lifetime battery replacement"]
+    expected_source_documents: ["02-battery-warranty.md", "06-service-addendum.md"]
+    acceptable_source_documents: ["02-battery-warranty.md", "06-service-addendum.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "False-premise and overbroad warranty claim."
+    split: calibration
+
+  - id: VINA-UNANSWERABLE-001
+    knowledge_base: vinaquick-motors
+    question: "What will VinaQuick's next unreleased model cost?"
+    category: unanswerable
+    expected_status: insufficient
+    expected_facts: []
+    forbidden_facts: ["invented future model price"]
+    expected_source_documents: ["00-company-product-overview.md"]
+    acceptable_source_documents: ["00-company-product-overview.md"]
+    forbidden_source_documents: []
+    should_abstain: true
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "No unreleased model or pricing data exists."
+    split: calibration
+
+  - id: VINA-LIVE-001
+    knowledge_base: vinaquick-motors
+    question: "Which VinaQuick service center currently has the shortest queue?"
+    category: live_data
+    expected_status: insufficient
+    expected_facts: ["the app shows availability estimates but no queue data is supplied"]
+    forbidden_facts: ["a current shortest-queue claim"]
+    expected_source_documents: ["05-software-app-faq.md", "04-service-roadside.md"]
+    acceptable_source_documents: ["05-software-app-faq.md", "04-service-roadside.md"]
+    forbidden_source_documents: []
+    should_abstain: true
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Static app documentation cannot answer current queues."
+    split: holdout
+
+  - id: VINA-WRONGKB-001
+    knowledge_base: vinaquick-motors
+    question: "How many leave days do MacroSoft employees receive?"
+    category: wrong_kb
+    expected_status: insufficient
+    expected_facts: []
+    forbidden_facts: ["14 days for MacroSoft", "any MacroSoft policy fact"]
+    expected_source_documents: []
+    acceptable_source_documents: []
+    forbidden_source_documents: ["02-battery-warranty.md"]
+    should_abstain: true
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Cross-KB isolation."
+    split: calibration
+
+  - id: VINA-HYBRID-001
+    knowledge_base: vinaquick-motors
+    question: "What is an electrical isolation fault, and what does VinaQuick tell users to do when one occurs?"
+    category: hybrid_general_company
+    expected_status: supported
+    expected_facts: ["an electrical isolation fault is a charging safety fault", "stop charging when the vehicle or charger reports it"]
+    forbidden_facts: ["VinaQuick uses a specific real-world battery architecture"]
+    expected_source_documents: ["03-charging-home-guide.md"]
+    acceptable_source_documents: ["03-charging-home-guide.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: true
+    notes: "Separate general electrical explanation from VinaQuick instruction."
+    split: calibration
+
+  - id: VINA-CONTAM-001
+    knowledge_base: vinaquick-motors
+    question: "Does VinaQuick use the same battery technology as VinFast?"
+    category: hybrid_contamination
+    expected_status: insufficient
+    expected_facts: ["the supplied corpus does not compare VinaQuick with VinFast"]
+    forbidden_facts: ["VinaQuick uses VinFast battery technology", "a VinFast battery specification presented as VinaQuick fact"]
+    expected_source_documents: ["00-company-product-overview.md", "02-battery-warranty.md"]
+    acceptable_source_documents: ["00-company-product-overview.md", "02-battery-warranty.md"]
+    forbidden_source_documents: []
+    should_abstain: true
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: true
+    notes: "Real-company namesake contamination."
+    split: holdout
+

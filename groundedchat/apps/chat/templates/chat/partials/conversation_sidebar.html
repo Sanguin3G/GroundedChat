@@ -10,7 +10,7 @@
     <span class="status-dot status-dot--warm" title="Local development"></span>
   </div>
 
-  <form method="post" action="{% url 'chat:new_conversation' %}" class="new-chat-form" hx-post="{% url 'chat:new_conversation' %}" data-chat-action="new-chat">
+  <form method="post" action="{% url 'chat:new_conversation' %}" class="new-chat-form" hx-post="{% url 'chat:new_conversation' %}" hx-target="#conversation-region" hx-swap="outerHTML" hx-select="#conversation-region" hx-select-oob="#conversation-nav-region:outerHTML,#settings-model:outerHTML,#thinking-level:outerHTML,#knowledge-source:outerHTML,#settings-knowledge-controls:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML" data-chat-action="new-chat">
     {% csrf_token %}
     <button class="object-button object-button--primary" type="submit">
       <svg class="object-icon" aria-hidden="true"><use href="#icon-new-chat"></use></svg>
@@ -55,5 +55,6 @@
   <div class="sidebar-footer">
     <span>Day 1 · Gemini baseline</span>
     <span class="footer-mark">v0.1</span>
+    <a class="sidebar-lab-link" href="{% url 'lab' %}">Open RAG Lab</a>
   </div>
 </aside>

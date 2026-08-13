@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "groundedchat.apps.chat.apps.ChatConfig",
     "groundedchat.apps.knowledge.apps.KnowledgeConfig",
+    "groundedchat.apps.evaluation.apps.EvaluationConfig",
 ]
 
 MIDDLEWARE = [
@@ -126,6 +127,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "data" / "media"
+TRANSCRIPT_ROOT = MEDIA_ROOT / "transcripts"
 
 MAILERS = {
     "default": {
@@ -160,8 +162,8 @@ RAG_BALANCED_RETAINED_K = _env_int("RAG_BALANCED_RETAINED_K", 5)
 RAG_BALANCED_RELEVANCE_THRESHOLD = float(
     os.getenv("RAG_BALANCED_RELEVANCE_THRESHOLD", "0.45")
 )
-RAG_STRICT_CANDIDATE_K = _env_int("RAG_STRICT_CANDIDATE_K", 8)
-RAG_STRICT_RETAINED_K = _env_int("RAG_STRICT_RETAINED_K", 4)
+RAG_STRICT_CANDIDATE_K = _env_int("RAG_STRICT_CANDIDATE_K", 10)
+RAG_STRICT_RETAINED_K = _env_int("RAG_STRICT_RETAINED_K", 5)
 RAG_STRICT_RELEVANCE_THRESHOLD = float(
     os.getenv("RAG_STRICT_RELEVANCE_THRESHOLD", "0.70")
 )
@@ -171,6 +173,7 @@ GOOGLE_SEARCH_GROUNDING_ENABLED = _env_bool(
     "GOOGLE_SEARCH_GROUNDING_ENABLED",
     False,
 )
+GROUNDEDCHAT_FAKE_PROVIDER = _env_bool("GROUNDEDCHAT_FAKE_PROVIDER", False)
 CHROMA_PERSIST_DIRECTORY = _configured_path(
     os.getenv("CHROMA_PERSIST_DIRECTORY"),
     BASE_DIR / "data" / "chroma",

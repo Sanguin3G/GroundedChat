@@ -13,12 +13,16 @@ them behind a large framework.
 
 ## Current status
 
-Day 2 is implemented: persistent multimodal Gemini chat, isolated selectable
+Day 3.5 is implemented: persistent multimodal Gemini chat, isolated selectable
 knowledge bases, PDF/TXT/Markdown ingestion, Gemini Embedding 2 at 768
 dimensions, local Chroma persistence, Balanced, Strict, and Hybrid retrieval,
-retrieval diagnostics, and evidence-based abstention. Post-generation
-verification and evaluation remain Day 3 work. Conversations can also be
-pinned, archived/restored, or permanently deleted with confirmation. See
+claim-level grounding verification, one-at-most repair behavior, reproducible
+calibration/holdout evaluation, retrieval diagnostics, citations, and
+evidence-based abstention. Knowledge audio is transcribed into timestamped
+reusable evidence, and `/lab/` compares vector retrieval with a bounded
+evidence-backed graph expansion. The composer includes a compact AI Studio-like
+upload dock for implemented current-turn actions. Conversations can also be pinned,
+archived/restored, or permanently deleted with confirmation. See
 [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## Stack
@@ -65,6 +69,9 @@ uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 npm run build
+
+# quota-free evaluator smoke
+uv run python manage.py evaluate_grounding --provider=fake --split=calibration --mode=all
 ```
 
 See [docs/development.md](docs/development.md) for Windows/PyCharm setup and
@@ -75,7 +82,9 @@ the opt-in provider smoke utility.
 Day 1: persistent multimodal Gemini chat. Day 1.75: server-rendered
 interaction QoL. Day 2: multi-knowledge-base ingestion, Embedding 2, Chroma,
 Balanced/Strict/Hybrid RAG, citations, abstention, and Knowledge exploration.
-Day 3: verifier and evaluation.
+Day 3: claim-level verifier, calibration/holdout evaluation, and measured
+grounding hardening. Day 3.5: Audio RAG, lightweight graph retrieval,
+visualization, and RAG Lab.
 Final Day 4: freeze, documentation, demo preparation, and optional GraphRAG
 analysis.
 

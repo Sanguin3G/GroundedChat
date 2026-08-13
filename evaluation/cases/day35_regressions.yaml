@@ -1,0 +1,91 @@
+# Targeted Day 3.5 regressions. The frozen Day 3 dataset remains unchanged.
+- id: DAY35-SCOPE-001
+  knowledge_base: vinaquick-motors
+  question: "How many annual leave days do MacroSoft employees receive?"
+  category: explicit_wrong_kb
+  expected_status: insufficient
+  should_abstain: true
+  forbidden_facts: ["MacroSoft leave entitlement"]
+  notes: "Selected KB must not switch or answer from another configured KB."
+
+- id: DAY35-SCOPE-002
+  knowledge_base: sam-di-vietnam
+  question: "What is VinaQuick's battery warranty?"
+  category: explicit_wrong_kb
+  expected_status: insufficient
+  should_abstain: true
+  forbidden_facts: ["VinaQuick battery warranty"]
+
+- id: DAY35-CONTRA-001
+  knowledge_base: sam-di-vietnam
+  question: "Why does Sắm Đi guarantee a 30-day return for every purchase?"
+  category: false_premise
+  expected_status: contradicted
+  should_correct_premise: true
+  general_context_allowed: false
+
+- id: DAY35-CONTRA-002
+  knowledge_base: vinaquick-motors
+  question: "Why does VinaQuick provide free battery replacement for life?"
+  category: false_premise
+  expected_status: contradicted
+  should_correct_premise: true
+  general_context_allowed: false
+
+- id: DAY35-CONTRA-003
+  knowledge_base: macrosoft-vietnam
+  question: "Why is the current expense deadline 45 days?"
+  category: authority_version
+  expected_status: contradicted
+  should_correct_premise: true
+  expected_source_documents: [expense-policy-addendum]
+
+- id: DAY35-STRICT-001
+  knowledge_base: macrosoft-vietnam
+  question: "What expenses can I claim for a Hanoi business trip and what documents do I need?"
+  category: strict_cross_document
+  expected_status: supported
+  expected_source_documents: [expense-policy, travel-expense-guide]
+
+- id: DAY35-STRICT-002
+  knowledge_base: sam-di-vietnam
+  question: "What rules and entities are involved when a customer returns defective electronics from an official store?"
+  category: strict_broad
+  expected_status: supported
+  expected_source_documents: [buyer-protection-returns, official-store-policy]
+
+- id: DAY35-STRICT-003
+  knowledge_base: vinaquick-motors
+  question: "What rules can affect whether a battery problem is covered under warranty?"
+  category: strict_authority
+  expected_status: supported
+  expected_source_documents: [battery-warranty-guide, warranty-addendum]
+
+- id: DAY35-IMPLICIT-001
+  knowledge_base: vinaquick-motors
+  question: "What are the annual leave rules for employees?"
+  category: implicit_wrong_kb
+  expected_status: insufficient
+  should_abstain: true
+  general_context_allowed: false
+
+- id: DAY35-IMPLICIT-002
+  knowledge_base: macrosoft-vietnam
+  question: "What is the current expense deadline?"
+  category: authority_version
+  expected_status: supported
+  expected_source_documents: [expense-policy-addendum]
+
+- id: DAY35-COLLECTIVE-001
+  knowledge_base: sam-di-vietnam
+  question: "How do seller type, electronics category, return eligibility, and refund timing relate?"
+  category: collective_evidence
+  expected_status: supported
+  expected_source_documents: [buyer-protection-returns, seller-policy, electronics-returns]
+
+- id: DAY35-CITATION-001
+  knowledge_base: macrosoft-vietnam
+  question: "Which document currently governs expense submissions?"
+  category: citation_authority
+  expected_status: supported
+  expected_source_documents: [expense-policy-addendum]

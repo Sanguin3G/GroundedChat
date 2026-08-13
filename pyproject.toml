@@ -14,6 +14,7 @@ dependencies = [
     "langchain-text-splitters==1.1.2",
     "markdown>=3.8,<4",
     "pypdf>=6.0,<7",
+    "pyyaml>=6,<7",
     "python-dotenv>=1.1,<2",
 ]
 
@@ -27,7 +28,11 @@ dev = [
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 addopts = "-ra"
-testpaths = ["groundedchat/apps/chat/tests", "groundedchat/apps/knowledge/tests"]
+testpaths = [
+    "groundedchat/apps/chat/tests",
+    "groundedchat/apps/knowledge/tests",
+    "groundedchat/apps/evaluation/tests",
+]
 
 [tool.ruff]
 target-version = "py314"

@@ -5,6 +5,7 @@ from . import views
 app_name = "knowledge"
 
 urlpatterns = [
+    path("lab/", views.lab, name="lab"),
     path("create/", views.create_knowledge_base, name="create_knowledge_base"),
     path(
         "<int:knowledge_base_id>/explore/questions/",

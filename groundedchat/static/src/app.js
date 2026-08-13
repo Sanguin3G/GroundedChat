@@ -21,18 +21,6 @@ function requestAction(element) {
   return element?.dataset?.chatAction || activeHtmxRequest?.action || "unknown";
 }
 
-function settingsSignature(form) {
-  return [...new FormData(form).entries()]
-    .filter(([name]) => name !== "csrfmiddlewaretoken")
-    .map(([name, value]) => `${name}=${typeof value === "string" ? value : value.name}`)
-    .sort()
-    .join("&");
-}
-
-function settingsSaveButton(form) {
-  return form.querySelector("[data-settings-save]");
-}
-
 function settingsStatus(form) {
   return form.querySelector("#settings-save-status");
 }
@@ -56,34 +44,9 @@ function syncExplorationControl(form) {
   }
 }
 
-function syncSettingsDirty(form, { updateStatus = false } = {}) {
-  if (!(form instanceof HTMLFormElement)) return false;
-
-  if (!Object.hasOwn(form.dataset, "settingsInitial")) {
-    form.dataset.settingsInitial = settingsSignature(form);
-  }
-
-  const dirty = settingsSignature(form) !== form.dataset.settingsInitial;
-  const requestActive = form.dataset.settingsRequestActive === "true";
-  const button = settingsSaveButton(form);
-  const status = settingsStatus(form);
-
-  form.dataset.settingsDirty = String(dirty);
-  form.classList.toggle("is-dirty", dirty);
-  if (button) {
-    button.disabled = !dirty || requestActive;
-    button.setAttribute("aria-disabled", String(!dirty || requestActive));
-  }
-  if (updateStatus && status && !requestActive) {
-    status.textContent = dirty ? "Unsaved changes" : "Saved";
-  }
-  return dirty;
-}
-
 function initializeSettingsForms() {
   document.querySelectorAll('form[data-chat-action="settings"]').forEach((form) => {
     syncExplorationControl(form);
-    syncSettingsDirty(form);
   });
 }
 
@@ -304,6 +267,7 @@ function composerState(config = {}) {
     conversationId: String(config.conversationId || ""),
     files: [],
     clientError: "",
+    uploadMenuOpen: false,
 
     init() {
       this.restoreDraft();
@@ -355,6 +319,7 @@ function composerState(config = {}) {
     },
 
     selectFiles(event) {
+      this.uploadMenuOpen = false;
       const selected = Array.from(event.target.files || []);
       const accepted = [];
       const rejected = [];
@@ -444,6 +409,130 @@ function knowledgeAccordion() {
   };
 }
 
+function graphLabState() {
+  return {
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    panStart: null,
+    init() {
+      this.render();
+      this.refreshHandler = () => window.setTimeout(() => this.render(), 0);
+      window.addEventListener("groundedchat-after-settle", this.refreshHandler);
+    },
+    resetView() {
+      this.scale = 1;
+      this.offsetX = 0;
+      this.offsetY = 0;
+      this.render();
+    },
+    render() {
+      const canvas = this.$root.querySelector(".graph-canvas");
+      const payloadNode = this.$root.querySelector("#graph-lab-payload");
+      const svg = canvas?.querySelector(".graph-svg");
+      if (!canvas || !payloadNode || !svg) return;
+      let payload;
+      try {
+        payload = JSON.parse(payloadNode.textContent || "{}");
+      } catch {
+        return;
+      }
+      const nodes = payload.nodes || [];
+      const edges = payload.edges || [];
+      const positions = new Map();
+      nodes.forEach((node, index) => {
+        const angle = (Math.PI * 2 * index) / Math.max(nodes.length, 1);
+        positions.set(node.id, {
+          x: 350 + Math.cos(angle) * Math.min(250, 55 + nodes.length * 16),
+          y: 175 + Math.sin(angle) * Math.min(120, 36 + nodes.length * 9),
+        });
+      });
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      svg.setAttribute("viewBox", "0 0 700 350");
+      svg.classList.remove("is-panning");
+      const stage = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      stage.setAttribute(
+        "transform",
+        `translate(${this.offsetX} ${this.offsetY}) scale(${this.scale})`,
+      );
+      const lineGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      const nodeGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      edges.forEach((edge) => {
+        const start = positions.get(edge.source);
+        const end = positions.get(edge.target);
+        if (!start || !end) return;
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", start.x); line.setAttribute("y1", start.y);
+        line.setAttribute("x2", end.x); line.setAttribute("y2", end.y);
+        line.classList.add("graph-edge", edge.seed ? "is-seed" : "");
+        line.addEventListener("click", () => this.showInspector(`<strong>${edge.relation}</strong><small>${edge.document} · ${edge.chunk_id}</small><p>${edge.excerpt}</p>`));
+        lineGroup.appendChild(line);
+      });
+      nodes.forEach((node) => {
+        const point = positions.get(node.id);
+        const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        group.classList.add("graph-node", node.seed ? "is-seed" : "");
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", point.x); circle.setAttribute("cy", point.y); circle.setAttribute("r", node.seed ? "18" : "14");
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", point.x); label.setAttribute("y", point.y + 30); label.setAttribute("text-anchor", "middle");
+        label.textContent = node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label;
+        group.append(circle, label);
+        group.addEventListener("click", () => this.showInspector(`<strong>${node.label}</strong><small>${node.type} · ${node.seed ? "seed" : "expanded"}</small><p>${Object.entries(node.properties || {}).map(([key, value]) => `${key}: ${value}`).join(" · ") || "Evidence-backed graph node."}</p>`));
+        nodeGroup.appendChild(group);
+      });
+      stage.append(lineGroup, nodeGroup);
+      svg.append(stage);
+      svg.onpointerdown = (event) => {
+        if (event.button !== 0) return;
+        this.panStart = {
+          x: event.clientX,
+          y: event.clientY,
+          offsetX: this.offsetX,
+          offsetY: this.offsetY,
+        };
+        svg.setPointerCapture?.(event.pointerId);
+        svg.classList.add("is-panning");
+      };
+      svg.onpointermove = (event) => {
+        if (!this.panStart) return;
+        this.offsetX = this.panStart.offsetX + (event.clientX - this.panStart.x) / 1.5;
+        this.offsetY = this.panStart.offsetY + (event.clientY - this.panStart.y) / 1.5;
+        stage.setAttribute(
+          "transform",
+          `translate(${this.offsetX} ${this.offsetY}) scale(${this.scale})`,
+        );
+      };
+      svg.onpointerup = (event) => {
+        this.panStart = null;
+        svg.releasePointerCapture?.(event.pointerId);
+        svg.classList.remove("is-panning");
+      };
+      svg.onpointercancel = () => {
+        this.panStart = null;
+        svg.classList.remove("is-panning");
+      };
+      svg.onwheel = (event) => {
+        event.preventDefault();
+        this.scale = Math.min(
+          2.4,
+          Math.max(0.65, this.scale * (event.deltaY < 0 ? 1.1 : 0.9)),
+        );
+        stage.setAttribute(
+          "transform",
+          `translate(${this.offsetX} ${this.offsetY}) scale(${this.scale})`,
+        );
+      };
+      const resetButton = canvas.querySelector("[data-graph-reset]");
+      if (resetButton) resetButton.onclick = () => this.resetView();
+    },
+    showInspector(markup) {
+      const inspector = this.$root.querySelector("[data-graph-inspector]");
+      if (inspector) inspector.innerHTML = `<span class="eyebrow">Inspector</span>${markup}`;
+    },
+  };
+}
+
 function readSessionObject(key) {
   try {
     return JSON.parse(sessionStorage.getItem(key) || "{}");
@@ -499,6 +588,7 @@ window.themeSwitcher = themeSwitcher;
 window.chatShell = chatShell;
 window.composerState = composerState;
 window.knowledgeAccordion = knowledgeAccordion;
+window.graphLabState = graphLabState;
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-explore-question]");
@@ -538,16 +628,16 @@ document.addEventListener("click", async (event) => {
   }
 });
 
-document.addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-    const form = event.target.closest?.('form[data-chat-action="settings"]');
-    if (form && form.dataset.settingsDirty === "true" && form.dataset.settingsRequestActive !== "true") {
-      event.preventDefault();
-      form.requestSubmit(settingsSaveButton(form));
-      return;
-    }
-  }
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-audio-target]");
+  if (!button) return;
+  const audio = document.getElementById(button.dataset.audioTarget);
+  if (!audio) return;
+  audio.currentTime = Number(button.dataset.audioStart || 0);
+  audio.play().catch(() => {});
+});
 
+document.addEventListener("keydown", (event) => {
   if (!(event.target instanceof HTMLTextAreaElement)) return;
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
@@ -559,7 +649,6 @@ document.addEventListener("change", (event) => {
   const form = event.target.closest?.('form[data-chat-action="settings"]');
   if (form) {
     syncExplorationControl(form);
-    syncSettingsDirty(form, { updateStatus: true });
   }
 });
 
@@ -567,7 +656,6 @@ document.addEventListener("focusout", (event) => {
   const form = event.target.closest?.('form[data-chat-action="settings"]');
   if (form) {
     syncExplorationControl(form);
-    syncSettingsDirty(form, { updateStatus: true });
   }
 });
 
@@ -581,15 +669,9 @@ document.addEventListener("htmx:beforeRequest", (event) => {
   };
   element.classList.add("is-submitting");
   if (element.dataset.chatAction === "settings") {
-    element.dataset.settingsRequestActive = "true";
-    element.dataset.settingsRequestSignature = settingsSignature(element);
     element.setAttribute("aria-busy", "true");
     const status = settingsStatus(element);
     if (status) status.textContent = "Saving…";
-    element.querySelectorAll("select, input:not([type='hidden']), button[data-settings-save]").forEach((control) => {
-      control.dataset.chatWasEnabled = control.disabled ? "false" : "true";
-      control.disabled = true;
-    });
   } else {
     element.querySelectorAll("button, select, textarea, input[type=file]").forEach((control) => {
       control.dataset.chatWasEnabled = control.disabled ? "false" : "true";
@@ -610,20 +692,14 @@ document.addEventListener("htmx:afterRequest", (event) => {
   const headerResult = event.detail.xhr?.getResponseHeader("X-GroundedChat-Result");
   const result = headerResult || (event.detail.successful ? "success" : "error");
   if (action === "settings") {
-    const pendingSignature = element.dataset.settingsRequestSignature || settingsSignature(element);
-    restoreHtmxControls(element);
     element.removeAttribute("aria-busy");
-    element.dataset.settingsRequestActive = "false";
     if (result === "success") {
-      element.dataset.settingsInitial = pendingSignature;
       const status = settingsStatus(element);
       if (status) status.textContent = "Saved";
     } else {
       const status = settingsStatus(element);
       if (status) status.textContent = "Unable to save";
     }
-    delete element.dataset.settingsRequestSignature;
-    syncSettingsDirty(element);
   } else {
     restoreHtmxControls(element);
   }
@@ -671,6 +747,15 @@ window.addEventListener("groundedchat:conversation-renamed", (event) => {
   if (String(detail.conversationId) === activeConversationId) {
     document.title = `${detail.title} · GroundedChat`;
   }
+});
+
+window.addEventListener("groundedchat:conversation-created", (event) => {
+  const detail = event.detail || {};
+  const appShell = document.getElementById("app-shell");
+  if (!appShell || !detail.conversationId) return;
+  appShell.dataset.conversationId = String(detail.conversationId);
+  const shell = window.Alpine?.$data?.(appShell);
+  if (shell) shell.conversationId = String(detail.conversationId);
 });
 
 restoreSidebarState();
