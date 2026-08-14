@@ -238,6 +238,7 @@ def compare_retrieval(
             knowledge_base=knowledge_base, evidence_document_id__in=doc_ids
         ).select_related("source_node", "target_node", "evidence_document")[:80]
     )
+    seed_edge_ids = {edge.pk for edge in seed_edges}
     node_ids = {edge.source_node_id for edge in seed_edges} | {
         edge.target_node_id for edge in seed_edges
     }
@@ -263,8 +264,7 @@ def compare_retrieval(
         "vector": vector.as_metadata(knowledge_base),
         "nodes": [_node_payload(node, node.pk in node_ids) for node in nodes.values()],
         "edges": [
-            _edge_payload(edge, edge.source_node_id in node_ids)
-            for edge in all_edges.values()
+            _edge_payload(edge, edge.pk in seed_edge_ids) for edge in all_edges.values()
         ],
         "graph_evidence": graph_evidence,
         "added_evidence": list(dict.fromkeys(added)),
@@ -289,13 +289,16 @@ def _edge_payload(edge, seed: bool) -> dict[str, object]:
         "target": edge.target_node_id,
         "relation": edge.relation_type,
         "seed": seed,
+        "path_kind": "vector seed" if seed else "graph expansion",
         "document": edge.evidence_document.title,
         "chunk_id": edge.evidence_chunk_id,
         "excerpt": edge.evidence_excerpt,
     }
 
 
-def _group_graph_evidence(edges, seed_document_ids: set[str]) -> list[dict[str, object]]:
+def _group_graph_evidence(
+    edges, seed_document_ids: set[str]
+) -> list[dict[str, object]]:
     grouped: dict[tuple[int, str], dict[str, object]] = {}
     for edge in edges:
         key = (edge.evidence_document_id, edge.evidence_chunk_id)

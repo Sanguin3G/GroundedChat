@@ -1,7 +1,12 @@
+import io
+import json
+import wave
 from pathlib import Path
 
 import pytest
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
 
 from groundedchat.apps.knowledge.models import (
     KnowledgeBase,
@@ -17,7 +22,7 @@ from groundedchat.apps.knowledge.services.graph import (
     FakeGraphExtractionProvider,
     build_graph,
 )
-from groundedchat.apps.knowledge.services.indexing import index_document
+from groundedchat.apps.knowledge.services.indexing import IndexingError, index_document
 from groundedchat.apps.knowledge.services.transcription import (
     FakeAudioTranscriptionProvider,
     TranscriptResult,
@@ -33,6 +38,17 @@ class AudioEmbeddingProvider:
     def embed_query(self, text):
         del text
         return [1.0] + [0.0] * 767
+
+
+def valid_wav_bytes() -> bytes:
+    """Return a small structurally valid PCM WAV fixture for upload tests."""
+    stream = io.BytesIO()
+    with wave.open(stream, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(8000)
+        audio.writeframes(b"\x00\x00" * 80)
+    return stream.getvalue()
 
 
 @pytest.fixture
@@ -81,6 +97,7 @@ def test_audio_indexing_persists_transcript_timestamps_and_metadata(
     document.refresh_from_db()
     assert document.status == KnowledgeDocument.STATUS_READY
     assert document.transcript_path.endswith(".json")
+    assert document.duration_seconds == 31.25
     assert transcription.calls == [("audio/wav", "returns.wav")]
     matches = store.search(knowledge_base, [1.0] + [0.0] * 767, 4)
     assert matches[0].metadata["source_kind"] == "audio"
@@ -178,3 +195,178 @@ def test_fake_lab_vectors_join_real_document_ids(knowledge_base):
         if match.metadata["original_filename"] == document.original_name
     )
     assert overview.metadata["document_id"] == str(document.pk)
+
+
+@pytest.mark.django_db
+def test_audio_upload_is_a_knowledge_document_not_a_turn_attachment(
+    client, knowledge_base, monkeypatch
+):
+    def fake_index(document):
+        document.status = KnowledgeDocument.STATUS_READY
+        document.chunk_count = 1
+        document.save(update_fields=("status", "chunk_count", "updated_at"))
+        return document
+
+    monkeypatch.setattr("groundedchat.apps.knowledge.views.index_document", fake_index)
+    response = client.post(
+        reverse("knowledge:upload_document", args=(knowledge_base.pk,)),
+        {
+            "document": SimpleUploadedFile(
+                "meeting.wav",
+                b"RIFF" + b"\x00" * 4 + b"WAVE",
+                content_type="audio/wav",
+            )
+        },
+        HTTP_HX_REQUEST="true",
+    )
+
+    assert response.status_code == 200
+    document = KnowledgeDocument.objects.get(knowledge_base=knowledge_base)
+    assert document.document_type == "audio"
+    assert document.status == KnowledgeDocument.STATUS_READY
+
+
+@pytest.mark.django_db
+def test_knowledge_panel_exposes_explicit_source_flow(client, knowledge_base):
+    response = client.get(reverse("chat:home"))
+
+    assert response.status_code == 200
+    assert b"Add source" in response.content
+    assert f"Add to {knowledge_base.name}".encode() in response.content
+    assert b"MP3, WAV, or M4A" in response.content
+    assert (
+        f'hx-post="{reverse("knowledge:upload_document", args=(knowledge_base.pk,))}"'.encode()
+        in response.content
+    )
+    assert b"Add to this turn" in response.content
+    assert (
+        b"For reusable documents or audio, add them from Knowledge." in response.content
+    )
+
+
+@pytest.mark.django_db
+def test_audio_source_upload_uses_explicit_base_and_returns_panel_fragment(
+    client, knowledge_base, monkeypatch
+):
+    def fake_index(document):
+        document.status = KnowledgeDocument.STATUS_READY
+        document.chunk_count = 2
+        document.save(update_fields=("status", "chunk_count", "updated_at"))
+        return document
+
+    monkeypatch.setattr("groundedchat.apps.knowledge.views.index_document", fake_index)
+    response = client.post(
+        reverse("knowledge:upload_document", args=(knowledge_base.pk,)),
+        {
+            "title": "Quarterly HR Meeting",
+            "document": SimpleUploadedFile(
+                "meeting.wav", valid_wav_bytes(), content_type="audio/wav"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+
+    assert response.status_code == 200
+    assert b'id="knowledge-region"' in response.content
+    assert b"Quarterly HR Meeting" in response.content
+    assert b"Indexed Quarterly HR Meeting." in response.content
+    document = KnowledgeDocument.objects.get(knowledge_base=knowledge_base)
+    assert document.document_type == "audio"
+    assert document.original_name == "meeting.wav"
+    assert document.status == KnowledgeDocument.STATUS_READY
+
+
+@pytest.mark.django_db
+def test_invalid_audio_is_rejected_before_indexing(client, knowledge_base):
+    response = client.post(
+        reverse("knowledge:upload_document", args=(knowledge_base.pk,)),
+        {
+            "document": SimpleUploadedFile(
+                "broken.wav", b"RIFF but not a WAVE file", content_type="audio/wav"
+            )
+        },
+        HTTP_HX_REQUEST="true",
+    )
+
+    assert response.status_code == 200
+    assert b"The audio file signature is invalid." in response.content
+    assert not KnowledgeDocument.objects.filter(knowledge_base=knowledge_base).exists()
+
+
+@pytest.mark.django_db
+def test_audio_source_failure_is_local_and_persists_failed_document(
+    client, knowledge_base, monkeypatch
+):
+    def failed_index(document):
+        document.status = KnowledgeDocument.STATUS_FAILED
+        document.error_message = "The audio produced no usable transcript segments."
+        document.save(update_fields=("status", "error_message", "updated_at"))
+        raise IndexingError(document.error_message)
+
+    monkeypatch.setattr(
+        "groundedchat.apps.knowledge.views.index_document", failed_index
+    )
+    response = client.post(
+        reverse("knowledge:upload_document", args=(knowledge_base.pk,)),
+        {
+            "document": SimpleUploadedFile(
+                "failed.wav", valid_wav_bytes(), content_type="audio/wav"
+            )
+        },
+        HTTP_HX_REQUEST="true",
+    )
+
+    assert response.status_code == 200
+    assert b"The audio produced no usable transcript segments." in response.content
+    document = KnowledgeDocument.objects.get(knowledge_base=knowledge_base)
+    assert document.status == KnowledgeDocument.STATUS_FAILED
+
+
+@pytest.mark.django_db
+def test_audio_inspector_renders_timestamped_transcript(
+    client, knowledge_base, tmp_path, settings
+):
+    settings.MEDIA_ROOT = tmp_path
+    document = KnowledgeDocument.objects.create(
+        knowledge_base=knowledge_base,
+        title="Quarterly HR Meeting",
+        original_name="meeting.wav",
+        mime_type="audio/wav",
+        size_bytes=len(valid_wav_bytes()),
+        sha256="f" * 64,
+        document_type="audio",
+        status=KnowledgeDocument.STATUS_READY,
+        duration_seconds=31.25,
+        chunk_count=2,
+        transcript_path="transcripts/meeting.json",
+    )
+    document.file.save("meeting.wav", ContentFile(valid_wav_bytes()), save=True)
+    transcript_path = tmp_path / "transcripts" / "meeting.json"
+    transcript_path.parent.mkdir()
+    transcript_path.write_text(
+        json.dumps(
+            {
+                "language": "en",
+                "segments": [
+                    {
+                        "start_seconds": 3.0,
+                        "end_seconds": 14.0,
+                        "text": "The reimbursement deadline is seventeen days.",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    response = client.get(
+        reverse("knowledge:inspect_document", args=(document.pk,)),
+        HTTP_HX_REQUEST="true",
+    )
+
+    assert response.status_code == 200
+    assert b"Quarterly HR Meeting" in response.content
+    assert b"Transcript" in response.content
+    assert b"The reimbursement deadline is seventeen days." in response.content
+    assert b"Play from 00:03" in response.content
+    assert b"inspector-audio-" in response.content

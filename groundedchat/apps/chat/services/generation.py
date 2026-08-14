@@ -144,11 +144,91 @@ def send_message(
         conversation.title = local_title(clean_prompt, uploaded_files)
         conversation.save(update_fields=("title", "updated_at"))
 
+    return _generate_assistant_message(
+        conversation,
+        user_message,
+        clean_prompt=clean_prompt,
+        provider=provider,
+        retrieval_provider=retrieval_provider,
+        vector_store=vector_store,
+        verifier_provider=verifier_provider,
+    )
+
+
+def retry_message(
+    conversation: Conversation,
+    assistant_message: Message,
+    provider: GenerationProvider | None = None,
+    retrieval_provider=None,
+    vector_store=None,
+    verifier_provider=None,
+) -> Message:
+    """Regenerate one answer in place, preserving the existing user turn."""
+    ordered_messages = list(conversation.messages.order_by("created_at", "id"))
+    try:
+        assistant_index = next(
+            index
+            for index, message in enumerate(ordered_messages)
+            if message.pk == assistant_message.pk
+        )
+    except StopIteration as error:
+        raise ValueError(
+            "That answer is no longer part of this conversation."
+        ) from error
+
+    if assistant_message.role != "assistant":
+        raise ValueError("Only an assistant answer can be tried again.")
+
+    history = ordered_messages[:assistant_index]
+    user_message = next(
+        (message for message in reversed(history) if message.role == "user"),
+        None,
+    )
+    if user_message is None:
+        raise ValueError("There is no user message to retry.")
+
+    has_only_attachment_prompt = (
+        user_message.content == "Please analyze the attached file."
+        and user_message.attachments.exists()
+    )
+    clean_prompt = (
+        "" if has_only_attachment_prompt else " ".join(user_message.content.split())
+    )
+    return _generate_assistant_message(
+        conversation,
+        user_message,
+        clean_prompt=clean_prompt,
+        history=history,
+        existing_assistant=assistant_message,
+        provider=provider,
+        retrieval_provider=retrieval_provider,
+        vector_store=vector_store,
+        verifier_provider=verifier_provider,
+    )
+
+
+def _generate_assistant_message(
+    conversation: Conversation,
+    user_message: Message,
+    *,
+    clean_prompt: str,
+    history: Sequence[Message] | None = None,
+    existing_assistant: Message | None = None,
+    provider: GenerationProvider | None = None,
+    retrieval_provider=None,
+    vector_store=None,
+    verifier_provider=None,
+) -> Message:
+    """Generate from a persisted user turn, optionally replacing an answer."""
+    source_messages = history
+    if source_messages is None:
+        source_messages = conversation.messages.order_by("created_at", "id")
     messages = [
         MessageInput(role=message.role, content=message.content)
-        for message in conversation.messages.order_by("created_at", "id")
+        for message in source_messages
         if message.generation_metadata.get("status") != "error"
     ]
+    user_content = user_message.content
     attachments = [
         AttachmentInput(
             name=attachment.original_name,
@@ -182,14 +262,12 @@ def send_message(
                 "retrieval_skipped": "conversational_turn",
                 "generation_skipped": False,
             }
-        assistant_message = Message.objects.create(
-            conversation=conversation,
-            role="assistant",
-            content=social_response,
-            generation_metadata=result_metadata,
+        return _persist_assistant_message(
+            conversation,
+            existing_assistant,
+            social_response,
+            result_metadata,
         )
-        conversation.save(update_fields=("updated_at",))
-        return assistant_message
 
     if conversation.knowledge_base_id:
         referenced_base = explicitly_named_other_base(
@@ -225,14 +303,12 @@ def send_message(
                     },
                 }
             )
-            assistant_message = Message.objects.create(
-                conversation=conversation,
-                role="assistant",
-                content=content,
-                generation_metadata=result_metadata,
+            return _persist_assistant_message(
+                conversation,
+                existing_assistant,
+                content,
+                result_metadata,
             )
-            conversation.save(update_fields=("updated_at",))
-            return assistant_message
 
     retrieval_result: RetrievalResult | None = None
     if conversation.knowledge_base_id:
@@ -352,12 +428,32 @@ def send_message(
                     verifier_provider=verifier_provider,
                     generation_provider=active_provider,
                 )
-    assistant_message = Message.objects.create(
-        conversation=conversation,
-        role="assistant",
-        content=content,
-        generation_metadata=result_metadata,
+    return _persist_assistant_message(
+        conversation,
+        existing_assistant,
+        content,
+        result_metadata,
     )
+
+
+def _persist_assistant_message(
+    conversation: Conversation,
+    existing_assistant: Message | None,
+    content: str,
+    generation_metadata: dict[str, object],
+) -> Message:
+    if existing_assistant is None:
+        assistant_message = Message.objects.create(
+            conversation=conversation,
+            role="assistant",
+            content=content,
+            generation_metadata=generation_metadata,
+        )
+    else:
+        existing_assistant.content = content
+        existing_assistant.generation_metadata = generation_metadata
+        existing_assistant.save(update_fields=("content", "generation_metadata"))
+        assistant_message = existing_assistant
     conversation.save(update_fields=("updated_at",))
     return assistant_message
 

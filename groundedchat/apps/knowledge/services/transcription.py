@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from django.conf import settings
@@ -24,6 +25,31 @@ class TranscriptSegment:
 class TranscriptResult:
     segments: list[TranscriptSegment]
     language: str = ""
+
+
+def read_transcript(document) -> TranscriptResult | None:
+    """Read a persisted transcript sidecar without invoking a provider."""
+    if not document.transcript_path:
+        return None
+    path = Path(settings.MEDIA_ROOT) / document.transcript_path
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        segments = [
+            TranscriptSegment(
+                max(0.0, float(item["start_seconds"])),
+                max(0.0, float(item["end_seconds"])),
+                " ".join(str(item["text"]).split()),
+                str(item.get("speaker", "") or ""),
+            )
+            for item in payload.get("segments", [])
+            if float(item["end_seconds"]) > float(item["start_seconds"])
+            and str(item.get("text", "")).strip()
+        ]
+    except OSError, KeyError, TypeError, ValueError, json.JSONDecodeError:
+        return None
+    return TranscriptResult(
+        segments=segments, language=str(payload.get("language", "") or "")
+    )
 
 
 class AudioTranscriptionProvider(Protocol):

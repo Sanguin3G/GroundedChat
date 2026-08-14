@@ -31,6 +31,7 @@ from .services.conversations import (
 from .services.generation import (
     AttachmentValidationError,
     EmptyPromptError,
+    retry_message,
     send_message,
 )
 
@@ -115,6 +116,33 @@ def send_message_view(request: HttpRequest, conversation_id: int) -> HttpRespons
         )
     if was_archived:
         restore_conversation(conversation)
+    return _render_workspace(request, conversation, result="success")
+
+
+@require_POST
+def retry_message_view(
+    request: HttpRequest, conversation_id: int, message_id: int
+) -> HttpResponse:
+    """Regenerate one assistant answer without adding another user turn."""
+    conversation = _get_conversation(conversation_id)
+    assistant_message = get_object_or_404(
+        Message,
+        pk=message_id,
+        conversation=conversation,
+        role="assistant",
+    )
+    try:
+        retry_message(conversation, assistant_message)
+    except (ProviderError, ValueError) as error:
+        error_message = (
+            error.user_message if isinstance(error, ProviderError) else str(error)
+        )
+        return _render_workspace(
+            request,
+            conversation,
+            error_message=error_message,
+            result="error",
+        )
     return _render_workspace(request, conversation, result="success")
 
 

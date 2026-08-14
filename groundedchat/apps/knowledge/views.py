@@ -23,6 +23,7 @@ from .services.indexing import (
     document_type_for_name,
     index_document,
 )
+from .services.transcription import read_transcript
 from .services.vector_store import ChromaKnowledgeStore
 
 MAX_DOCUMENT_BYTES = 15 * 1024 * 1024
@@ -139,8 +140,17 @@ def upload_document(request: HttpRequest, knowledge_base_id: int) -> HttpRespons
         )
         index_document(document)
     except (ValueError, IndexingError) as error:
-        return _panel_response(request, error_message=str(error))
-    return _panel_response(request, notice=f"Indexed {document.title}.")
+        return _panel_response(
+            request,
+            error_message=str(error),
+            open_knowledge_base_id=knowledge_base.pk,
+        )
+    _mark_starter_questions_stale(knowledge_base)
+    return _panel_response(
+        request,
+        notice=f"Indexed {document.title}.",
+        open_knowledge_base_id=knowledge_base.pk,
+    )
 
 
 @require_POST
@@ -149,8 +159,37 @@ def reindex_document(request: HttpRequest, document_id: int) -> HttpResponse:
     try:
         index_document(document)
     except IndexingError as error:
-        return _panel_response(request, error_message=str(error))
-    return _panel_response(request, notice=f"Reindexed {document.title}.")
+        return _panel_response(
+            request,
+            error_message=str(error),
+            open_knowledge_base_id=document.knowledge_base_id,
+        )
+    _mark_starter_questions_stale(document.knowledge_base)
+    return _panel_response(
+        request,
+        notice=f"Reindexed {document.title}.",
+        open_knowledge_base_id=document.knowledge_base_id,
+    )
+
+
+def inspect_document(request: HttpRequest, document_id: int) -> HttpResponse:
+    document = get_object_or_404(
+        KnowledgeDocument.objects.select_related("knowledge_base"), pk=document_id
+    )
+    transcript = (
+        read_transcript(document) if document.document_type == "audio" else None
+    )
+    if request.headers.get("HX-Request") == "true":
+        return render(
+            request,
+            "knowledge/partials/document_inspector.html",
+            {
+                "document": document,
+                "transcript": transcript,
+                "transcript_segments": transcript.segments if transcript else [],
+            },
+        )
+    return redirect(reverse("chat:home"))
 
 
 @require_POST
@@ -166,13 +205,19 @@ def delete_document(request: HttpRequest, document_id: int) -> HttpResponse:
             if transcript.is_file():
                 transcript.unlink()
         title = document.title
+        knowledge_base = document.knowledge_base
         document.delete()
     except Exception:
         return _panel_response(
             request,
             error_message="Document cleanup failed; no silent deletion was performed.",
         )
-    return _panel_response(request, notice=f"Removed {title}.")
+    _mark_starter_questions_stale(knowledge_base)
+    return _panel_response(
+        request,
+        notice=f"Removed {title}.",
+        open_knowledge_base_id=knowledge_base.pk,
+    )
 
 
 def _create_document(
@@ -225,16 +270,32 @@ def _panel_response(
     notice: str = "",
     error_message: str = "",
     added_knowledge_base: KnowledgeBase | None = None,
+    open_knowledge_base_id: int | None = None,
 ) -> HttpResponse:
     context = {
         "knowledge_bases": KnowledgeBase.objects.prefetch_related("documents"),
         "knowledge_notice": notice,
         "knowledge_error": error_message,
         "added_knowledge_base": added_knowledge_base,
+        "open_knowledge_base_id": open_knowledge_base_id,
     }
     if request.headers.get("HX-Request") == "true":
-        return render(request, "knowledge/partials/knowledge_panel.html", context)
+        return render(
+            request, "knowledge/partials/knowledge_panel_region.html", context
+        )
     return redirect(reverse("chat:home"))
+
+
+def _mark_starter_questions_stale(knowledge_base: KnowledgeBase) -> None:
+    knowledge_base.generated_starter_questions = []
+    knowledge_base.starter_questions_generated_at = None
+    knowledge_base.save(
+        update_fields=(
+            "generated_starter_questions",
+            "starter_questions_generated_at",
+            "updated_at",
+        ),
+    )
 
 
 def _unique_slug(name: str) -> str:

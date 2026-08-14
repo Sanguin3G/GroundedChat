@@ -2,16 +2,39 @@
 
 ## Last verified
 
-2026-08-13. Python 3.14.5, Django checks, migrations, 61 quota-free tests,
+2026-08-14. Python 3.14.5, Django checks, migrations, 71 quota-free tests,
 Ruff, frontend build, seeded fictional knowledge corpora, real Gemini
-Embedding 2 indexing, calibration/holdout evaluation, and Microsoft Edge
-browser verification were run. Credentials were not printed or stored in
-source, tests, HTML, screenshots, or metadata.
+Embedding 2 indexing, calibration/holdout evaluation, real Audio RAG, and
+fresh Microsoft Edge browser verification were run. Credentials were not
+printed or stored in source, tests, HTML, screenshots, or metadata.
 
-## Current milestone
+## Completed milestone
 
-Day 3.5 — interaction consistency, reusable audio grounding, lightweight
-evidence graphs, and RAG Lab refinement after the verified Day 3 milestone.
+Final feature freeze: interaction consistency, reusable audio grounding,
+lightweight evidence graphs, RAG Lab refinement, and last-mile product wiring.
+
+## Release state
+
+Feature development is frozen. Remaining work is demo use and separately
+authorized maintenance; deferred capabilities are listed at the end of this
+document.
+
+## Final product completion
+
+- The main Knowledge sidebar now exposes `Add source` on each explicit
+  KnowledgeBase card. It accepts the validated PDF, TXT, MD, MP3, WAV, and M4A
+  source types and updates only the inner Knowledge region through HTMX.
+- Audio sources show processing/ready/failed status, duration, chunk count,
+  a native source inspector, bounded timestamped transcript segments, and
+  Play from timestamp controls. Reindex reuses a valid persisted transcript;
+  deletion removes Chroma vectors, the transcript sidecar, and the stored file.
+- The composer remains explicitly `Add to this turn`; its copy directs users
+  to Knowledge for reusable documents or audio. Knowledge operations do not
+  replace the message list, composer, settings, or workbench shell.
+- Quota-free coverage includes valid WAV handling, explicit target
+  KnowledgeBase handling, local failure state, transcript inspection, and a
+  later grounded chat turn that retrieves audio evidence without attaching the
+  original binary. The real-provider smoke also passed end to end.
 
 ## Day 3 implemented
 
@@ -56,10 +79,9 @@ evidence graphs, and RAG Lab refinement after the verified Day 3 milestone.
 
 - Process panels now use native message-scoped disclosures; replies do not
   expand historical Process details unexpectedly.
-- Run Settings uses a local dirty snapshot and a distinguished explicit Save
-  settings button. Settings changes no longer trigger per-control requests or
-  replace the message list/settings pane; successful saves still update only
-  targeted fragments.
+- Run Settings auto-persist on control change. Settings changes do not replace
+  the message list or settings pane; successful saves update only targeted
+  fragments and preserve unrelated transient browser state.
 - Medium and narrow layouts expose Run Settings through a right-side drawer.
 - Conversations and Knowledge are independently collapsible and open by default
   with proportional bounded regions; their long lists scroll internally without
@@ -182,24 +204,45 @@ current-turn upload actions.
 The targeted regression set is tracked separately at
 `evaluation/cases/day35_regressions.yaml`; the Day 3 baseline, calibration, and
 holdout artifacts above remain historical and unchanged. The current
-quota-free suite is 61 passing tests, including fake audio transcription,
+quota-free suite is 71 passing tests, including fake audio transcription,
 fake graph extraction, fake embeddings, fake verifier/generation paths, and
-temporary Chroma. Real audio and real graph extraction smokes remain explicit
-opt-in checks.
+temporary Chroma. The real graph/RAG Lab path was exercised against the
+existing Sam Di graph.
+
+## Finalization audit
+
+The finalization pass adds the 0005 audio duration migration, raises the
+quota-free suite to 71 passing tests, and splits the JavaScript entry point
+into responsibility-focused modules. A clean temporary runtime rebuild also
+passed for text RAG, fake timestamped Audio RAG, graph construction, RAG Lab
+retrieval, and audio vector cleanup.
+
+- Grounding, interaction, audio, graph, visualizer, and RAG Lab areas are
+  implemented within the bounded project scope; no new architecture was
+  opened.
+- The graph inspector renders provider- and corpus-controlled values as text
+  nodes rather than injecting them as HTML, and long excerpts remain bounded
+  inside the inspector.
+- `docs/PROJECT_MAP.md` provides the short repository map for reopening the
+  project later.
+- Research Agent, Search grounding, streaming, video/YouTube, authentication,
+  deployment, and full GraphRAG remain explicitly deferred.
+
+## Real Audio RAG smoke
+
+The isolated real-provider smoke used a generated spoken WAV fixture of
+approximately 24.892 seconds. Gemini returned five timestamped transcript
+segments; one audio chunk was embedded and indexed. A later question,
+submitted without the original audio attachment, returned “17 days” with
+citation E1 covering `00:00–00:24.892`. Transcription, embedding, generation,
+and verifier calls all ran successfully. Final media and Edge browser checks
+were clean.
 
 ## Deferred / future
 
 - Google Search-grounded application behavior.
 - Codex provider, streaming, video/YouTube, agents, and full GraphRAG.
 - Authentication, deployment, background workers, and production storage.
-
-## Planned next milestone
-
-Day 4 — feature freeze, fresh setup verification, final regression, visual
-inspection, documentation cleanup, and demo preparation. Audio RAG, the
-lightweight graph experiment, graph visualization, and RAG Lab are now part of
-the implemented Day 3.5 surface; a Research Agent remains optional and was
-not started.
 
 ## Known limitations
 
@@ -219,9 +262,9 @@ not started.
 | Python 3.14 | PASS — 3.14.5 |
 | `uv sync` / dependency resolution | PASS |
 | Django check | PASS |
-| migrations | PASS — knowledge 0003 audio transcript and 0004 graph migrations applied |
+| migrations | PASS — knowledge 0003 audio transcript, 0004 graph, and 0005 duration migrations applied |
 | migration drift | PASS — `makemigrations --check --dry-run` |
-| pytest | PASS — 61 passed in the current Day 3.5 suite; fake providers/embeddings/verifier/transcription/graph and temporary Chroma; no network calls (Day 3 historical run: 53) |
+| pytest | PASS — 71 passed; fake providers/embeddings/verifier/transcription/graph and temporary Chroma; no network calls |
 | Ruff lint | PASS |
 | Ruff format check | PASS |
 | npm build | PASS |
@@ -245,7 +288,9 @@ not started.
 | Playwright Edge narrow viewport sanity | PASS — 900x900; composer, Run Settings drawer, and latest-message control remained usable |
 | Conversation pin/archive/delete tests | PASS |
 | Playwright Edge conversation lifecycle actions | PASS — pin, archive, restore, confirmed delete |
+| Playwright Edge message actions | PASS — copy message/response and edit composer behavior; retry endpoint covered by fake-provider tests |
 | Playwright Edge console | PASS — 0 errors and 0 warnings after fake-provider run |
+| Real Audio RAG smoke | PASS — 24.892-second WAV, five segments, one audio chunk, later “17 days” answer, E1 `00:00–00:24.892` |
 
 ## Scope guard
 

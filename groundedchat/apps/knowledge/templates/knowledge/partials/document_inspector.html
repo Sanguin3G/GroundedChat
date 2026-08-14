@@ -1,0 +1,41 @@
+{% load chat_markdown %}
+<section class="knowledge-inspector__panel" aria-label="Source inspector">
+  <div class="knowledge-inspector__heading">
+    <div>
+      <span class="eyebrow">Knowledge Source</span>
+      <h3>{{ document.title }}</h3>
+    </div>
+  </div>
+  <dl class="knowledge-inspector__metadata">
+    <div><dt>Type</dt><dd>{{ document.document_type|upper }}</dd></div>
+    <div><dt>Status</dt><dd class="knowledge-document-status knowledge-document-status--{{ document.status }}">{{ document.status|title }}</dd></div>
+    {% if document.duration_seconds %}<div><dt>Duration</dt><dd>{{ document.duration_seconds|floatformat:0 }} seconds</dd></div>{% endif %}
+    <div><dt>Chunks</dt><dd>{{ document.chunk_count }}</dd></div>
+    {% if document.version %}<div><dt>Version</dt><dd>{{ document.version }}</dd></div>{% endif %}
+    {% if document.effective_date %}<div><dt>Effective</dt><dd>{{ document.effective_date|date:'Y-m-d' }}</dd></div>{% endif %}
+  </dl>
+  {% if document.document_type == 'audio' %}
+    <div class="knowledge-inspector__transcript">
+      <div class="knowledge-inspector__subheading">
+        <h4>Transcript</h4>
+        {% if transcript_segments %}<span>{{ transcript_segments|length }} segments</span>{% endif %}
+      </div>
+      {% if document.file %}<audio id="inspector-audio-{{ document.pk }}" class="knowledge-inspector__audio" controls preload="metadata" src="{{ document.file.url }}"></audio>{% endif %}
+      {% if transcript_segments %}
+        <div class="transcript-segments" tabindex="0" aria-label="Timestamped transcript">
+          {% for segment in transcript_segments %}
+            <article class="transcript-segment">
+              <div class="transcript-segment__time">{{ segment.start_seconds|timestamp_range:segment.end_seconds }}</div>
+              <p>{{ segment.text }}</p>
+              <button class="quiet-button audio-play-button" type="button" data-audio-target="inspector-audio-{{ document.pk }}" data-audio-start="{{ segment.start_seconds }}">Play from {{ segment.start_seconds|format_timestamp }}</button>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted-copy">No persisted transcript is available for this source.</p>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="muted-copy">This source is indexed as text evidence. Open a grounded answer's Process panel to inspect retrieved excerpts.</p>
+  {% endif %}
+</section>

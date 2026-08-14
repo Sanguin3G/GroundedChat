@@ -198,7 +198,7 @@ do not loop over documents or retry quota failures.
 Inspect Codex manually with `codex --version` and `codex login status`; do not
 read or copy authentication tokens.
 
-## Day 3.5 tooling
+## Audio and graph tooling
 
 Targeted grounding regressions live in
 `evaluation/cases/day35_regressions.yaml`; they are separate from the frozen
@@ -217,6 +217,34 @@ is `GeminiAudioTranscriptionProvider`. Reindexing reuses a valid transcript
 sidecar, while failed indexing removes partial vectors and newly-created
 transcript output. Audio evidence carries `start_seconds` and `end_seconds`
 through retrieval, citations, Process, and the native player.
+
+The graph can be built explicitly:
+
+For an isolated local rebuild check, run:
+
+```text
+uv run python scripts/smoke_clean_runtime.py
+```
+
+It creates a temporary SQLite database, indexes text and fake timestamped
+audio with temporary Chroma, builds the fake evidence graph, exercises RAG Lab
+retrieval, and checks audio vector cleanup. The runtime is disposable and is
+not the normal project database.
+
+For the opt-in real audio path, provide a short spoken fixture:
+
+```text
+uv run python scripts/smoke_audio_rag.py C:/path/to/short-spoken.wav
+```
+
+This uses an isolated runtime and reports transcription, embedding, generation,
+verification, retrieved timestamp, and citation counts without touching the
+normal project database or Chroma directory.
+
+The final real-provider smoke used a generated 24.892-second WAV, produced five
+timestamped segments, indexed one audio chunk, and answered a later question
+with “17 days” and citation E1 covering `00:00–00:24.892`. The original audio
+was not attached to that later question.
 
 Build the local graph explicitly:
 

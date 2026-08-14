@@ -79,6 +79,31 @@ class FakeVectorStore:
         ]
 
 
+class FakeAudioVectorStore(FakeVectorStore):
+    def search(self, _knowledge_base, _query_embedding, _limit) -> list[VectorMatch]:
+        return [
+            VectorMatch(
+                chunk_id="kb:1:doc:7:chunk:0",
+                text="The Phoenix reimbursement deadline is seventeen days.",
+                metadata={
+                    "document_id": "7",
+                    "document_title": "Quarterly HR Meeting",
+                    "original_filename": "quarterly-hr-meeting.wav",
+                    "document_type": "audio",
+                    "source_kind": "audio",
+                    "source_url": "/media/knowledge/quarterly-hr-meeting.wav",
+                    "start_seconds": 194.0,
+                    "end_seconds": 226.0,
+                    "page_number": None,
+                    "chunk_index": 0,
+                    "authority_rank": 30,
+                },
+                distance=self.distance,
+                embedding=[1.0] + [0.0] * 767,
+            ),
+        ]
+
+
 @pytest.fixture
 def conversation(db) -> Conversation:
     return Conversation.objects.create()
@@ -121,6 +146,72 @@ def test_root_page_returns_workbench_and_creates_conversation(client) -> None:
     assert b'id="message-list"' in response.content
     assert b'hx-target="#message-list"' in response.content
     assert b'hx-target="#app-shell"' not in response.content
+
+
+@pytest.mark.django_db
+def test_message_actions_render_for_user_and_assistant(client, conversation) -> None:
+    user_message = Message.objects.create(
+        conversation=conversation, role="user", content="Original question"
+    )
+    assistant_message = Message.objects.create(
+        conversation=conversation,
+        role="assistant",
+        content="Original response",
+        generation_metadata={"status": "success"},
+    )
+
+    response = client.get(reverse("chat:conversation", args=(conversation.pk,)))
+
+    assert response.status_code == 200
+    assert b'aria-label="Copy message"' in response.content
+    assert b'aria-label="Edit message"' in response.content
+    assert b'aria-label="Copy response"' in response.content
+    assert b'aria-label="Try again"' in response.content
+    assert (
+        reverse(
+            "chat:retry_message", args=(conversation.pk, assistant_message.pk)
+        ).encode()
+        in response.content
+    )
+    assert (
+        f'data-edit-message="message-body-{user_message.pk}"'.encode()
+        in response.content
+    )
+
+
+@pytest.mark.django_db
+def test_retry_replaces_answer_without_duplicating_user_turn(
+    client,
+    conversation,
+    fake_provider,
+) -> None:
+    user_message = Message.objects.create(
+        conversation=conversation,
+        role="user",
+        content="Retry this answer",
+    )
+    assistant_message = Message.objects.create(
+        conversation=conversation,
+        role="assistant",
+        content="Old response",
+        generation_metadata={"status": "success"},
+    )
+
+    response = client.post(
+        reverse("chat:retry_message", args=(conversation.pk, assistant_message.pk)),
+        HTTP_HX_REQUEST="true",
+    )
+
+    assert response.status_code == 200
+    assert response["X-GroundedChat-Result"] == "success"
+    assert conversation.messages.filter(role="user").count() == 1
+    assert conversation.messages.filter(role="assistant").count() == 1
+    assistant_message.refresh_from_db()
+    assert assistant_message.content == fake_provider.result.content
+    assert fake_provider.request is not None
+    assert [item.content for item in fake_provider.request.messages] == [
+        user_message.content
+    ]
 
 
 @pytest.mark.django_db
@@ -472,6 +563,98 @@ def test_grounded_generation_persists_validated_citations(conversation):
     assert provider.request.grounding["evidence"][0]["evidence_id"] == "E1"
     assert assistant.generation_metadata["grounding"]["citations"] == ["E1"]
     assert assistant.content == "The deadline is 30 days. [E1]"
+
+
+@pytest.mark.django_db
+def test_later_turn_retrieves_audio_evidence_without_turn_attachment(conversation):
+    knowledge_base = KnowledgeBase.objects.create(
+        name="Audio Chat Test",
+        slug="audio-chat-test",
+    )
+    conversation.knowledge_base = knowledge_base
+    conversation.save(update_fields=("knowledge_base", "updated_at"))
+    Message.objects.create(
+        conversation=conversation,
+        role="user",
+        content="Earlier turn in this conversation.",
+    )
+    Message.objects.create(
+        conversation=conversation,
+        role="assistant",
+        content="The earlier turn is complete.",
+    )
+    provider = GroundedFakeProvider()
+
+    assistant = generation.send_message(
+        conversation,
+        "What is the Phoenix reimbursement deadline?",
+        [],
+        provider=provider,
+        retrieval_provider=TestEmbeddingProvider(),
+        vector_store=FakeAudioVectorStore(),
+    )
+
+    assert provider.request is not None
+    assert provider.request.attachments == []
+    evidence = provider.request.grounding["evidence"][0]
+    assert evidence["source_kind"] == "audio"
+    assert evidence["start_seconds"] == 194.0
+    assert evidence["end_seconds"] == 226.0
+    assert assistant.generation_metadata["grounding"]["citations"] == ["E1"]
+
+
+@pytest.mark.django_db
+def test_audio_evidence_renders_in_normal_conversation_page(client, conversation):
+    Message.objects.create(
+        conversation=conversation,
+        role="user",
+        content="What is the Phoenix reimbursement deadline?",
+    )
+    Message.objects.create(
+        conversation=conversation,
+        role="assistant",
+        content="The deadline is seventeen days. [E1]",
+        generation_metadata={
+            "status": "success",
+            "provider": "fake",
+            "model": conversation.model,
+            "thinking_level": conversation.thinking_level,
+            "grounding": {
+                "knowledge_base": "Audio Chat Test",
+                "mode": "balanced",
+                "strategy": "balanced",
+                "generation_skipped": False,
+                "candidate_count": 1,
+                "retained_count": 1,
+                "embedding_model": "gemini-embedding-2",
+                "embedding_dimensions": 768,
+                "citations": ["E1"],
+                "retained": [
+                    {
+                        "evidence_id": "E1",
+                        "title": "Quarterly HR Meeting",
+                        "original_filename": "quarterly-hr-meeting.wav",
+                        "page_number": None,
+                        "source_kind": "audio",
+                        "source_url": "/media/knowledge/quarterly-hr-meeting.wav",
+                        "start_seconds": 194.0,
+                        "end_seconds": 226.0,
+                        "excerpt": "The Phoenix reimbursement deadline is seventeen days.",
+                        "full_text": "The Phoenix reimbursement deadline is seventeen days.",
+                    }
+                ],
+            },
+        },
+    )
+
+    response = client.get(reverse("chat:conversation", args=(conversation.pk,)))
+
+    assert response.status_code == 200
+    assert b"[E1] Quarterly HR Meeting" in response.content
+    assert b"03:14" in response.content
+    assert b"03:46" in response.content
+    assert b"Play from 03:14" in response.content
+    assert b"audio-" in response.content
 
 
 @pytest.mark.django_db

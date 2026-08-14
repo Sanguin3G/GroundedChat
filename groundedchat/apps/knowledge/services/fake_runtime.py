@@ -39,6 +39,9 @@ class FakeEmbeddingProvider:
             values[int.from_bytes(digest[:4], "big") % DIMENSIONS] += 1.0
         return FakeQueryVector(values, text)
 
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.embed_query(text) for text in texts]
+
 
 class FakeBrowserVectorStore:
     """Read tracked fictional samples without Chroma or network access."""

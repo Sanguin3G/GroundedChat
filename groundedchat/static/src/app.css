@@ -875,8 +875,18 @@ textarea:focus-visible {
 }
 
 .message-actions {
+  gap: 2px;
   justify-content: flex-end;
   min-height: 29px;
+}
+
+.message-action-form {
+  display: flex;
+  margin: 0;
+}
+
+.message-action-button {
+  white-space: nowrap;
 }
 
 .quiet-button {
@@ -1189,8 +1199,9 @@ textarea:focus-visible {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  max-height: 5.8em;
+  -webkit-line-clamp: 6;
+  max-height: 8.7em;
+  overflow-wrap: anywhere;
 }
 
 .evidence-expansion {
@@ -1287,7 +1298,9 @@ textarea:focus-visible {
 }
 
 .knowledge-create-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 6px;
 }
 
@@ -1302,8 +1315,19 @@ textarea:focus-visible {
   font-size: 11px;
 }
 
+.knowledge-create-form {
+  flex: 0 0 auto;
+}
+
+.knowledge-create-row .quiet-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .knowledge-base-list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 5px;
   min-height: 0;
   overflow: auto;
@@ -1311,6 +1335,7 @@ textarea:focus-visible {
 }
 
 .knowledge-base-item {
+  flex: 0 0 auto;
   border: 1px solid var(--border-soft);
   border-radius: 6px;
   background: color-mix(in srgb, var(--bg-surface) 84%, var(--bg-elevated));
@@ -1360,7 +1385,66 @@ textarea:focus-visible {
 .knowledge-base-detail {
   display: grid;
   gap: 8px;
+  min-height: 0;
   padding: 0 8px 9px;
+}
+
+.knowledge-base-item:not([open]) > .knowledge-base-detail {
+  display: none;
+}
+
+.knowledge-base-detail__intro,
+.knowledge-upload-submit,
+.knowledge-inspector__heading,
+.knowledge-inspector__subheading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.knowledge-base-detail__intro .field-note {
+  min-width: 0;
+}
+
+.knowledge-add-source {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.knowledge-source-popover {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent-soft) 30%, var(--border));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-surface) 84%, var(--accent-primary));
+}
+
+.knowledge-source-popover__title,
+.knowledge-source-popover__copy {
+  margin: 0;
+}
+
+.knowledge-source-popover__title {
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.knowledge-source-popover__copy {
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.knowledge-upload-label span {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.knowledge-upload-submit {
+  align-items: flex-start;
 }
 
 .knowledge-upload-label {
@@ -1388,6 +1472,22 @@ textarea:focus-visible {
   border-top: 1px solid var(--border-soft);
 }
 
+.knowledge-document-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  color: var(--accent-soft);
+}
+
+.object-icon--tiny {
+  width: 14px;
+  height: 14px;
+}
+
 .knowledge-document-copy {
   display: grid;
   min-width: 0;
@@ -1411,14 +1511,127 @@ textarea:focus-visible {
   font-size: 9px;
 }
 
+.knowledge-document-meta {
+  letter-spacing: .02em;
+}
+
 .knowledge-document-copy .error-copy {
   color: var(--danger);
   white-space: normal;
 }
 
+.knowledge-document-status--ready {
+  color: var(--success);
+}
+
+.knowledge-document-status--processing,
+.knowledge-document-status--uploaded {
+  color: var(--accent-soft);
+}
+
+.knowledge-document-status--failed {
+  color: var(--danger);
+}
+
 .knowledge-document-actions {
   display: flex;
   gap: 2px;
+}
+
+.knowledge-document-actions .icon-button--small {
+  width: auto;
+  min-width: 23px;
+  padding: 0 5px;
+}
+
+.knowledge-inspector {
+  margin: 2px 0 4px 27px;
+}
+
+.knowledge-inspector__panel {
+  display: grid;
+  gap: 9px;
+  padding: 10px;
+  border-left: 2px solid var(--accent-soft);
+  background: color-mix(in srgb, var(--bg-surface) 78%, transparent);
+}
+
+.knowledge-inspector__heading h3 {
+  margin: 2px 0 0;
+  color: var(--text-primary);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  letter-spacing: -.02em;
+}
+
+.knowledge-inspector__metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.knowledge-inspector__metadata div {
+  display: grid;
+  gap: 1px;
+}
+
+.knowledge-inspector__metadata dt,
+.knowledge-inspector__subheading span {
+  color: var(--text-muted);
+  font-size: 9px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.knowledge-inspector__metadata dd {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+
+.knowledge-inspector__transcript {
+  display: grid;
+  gap: 7px;
+}
+
+.knowledge-inspector__subheading h4 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.knowledge-inspector__audio {
+  width: 100%;
+  height: 31px;
+}
+
+.transcript-segments {
+  display: grid;
+  max-height: 250px;
+  gap: 7px;
+  overflow: auto;
+  padding-right: 3px;
+}
+
+.transcript-segment {
+  padding: 7px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--bg-input) 58%, transparent);
+}
+
+.transcript-segment__time {
+  color: var(--accent-soft);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.transcript-segment p {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.45;
 }
 
 .icon-button--small {
@@ -2230,9 +2443,13 @@ textarea:focus-visible {
 }
 
 .audio-source-range {
-  display: block;
+  display: none;
   margin-top: 7px;
   color: var(--accent-soft);
+}
+
+.audio-source-range--readable {
+  display: block;
 }
 
 .audio-play-button {
@@ -2464,6 +2681,13 @@ textarea:focus-visible {
 .graph-inspector strong { color: var(--text-primary); font-size: 11px; }
 .graph-inspector small,
 .graph-inspector p { color: var(--text-muted); font-size: 10px; line-height: 1.35; }
+
+.graph-inspector p {
+  max-height: 86px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-right: 3px;
+}
 
 .graph-reset {
   position: absolute;

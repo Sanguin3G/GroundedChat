@@ -40,6 +40,15 @@ viewport, composer, settings, sidebar, and notification regions are stable;
 the message list and other narrow regions are replaceable. Small OOB swaps
 keep independent regions synchronized without replacing `#app-shell`.
 
+The Knowledge sidebar separates temporary current-turn attachments from
+persistent Knowledge Source management. Each KnowledgeBase card owns its Add
+source form; upload, reindex, and delete actions return only the inner
+`#knowledge-region`, while source inspection loads a bounded inspector into
+the selected document row. Message copy/edit/retry actions are also scoped to
+the message list: editing populates the existing composer, while retry
+regenerates one assistant answer in place. The surrounding conversation,
+composer, settings, and disclosure state stay mounted.
+
 Django is canonical for conversations, messages, settings, documents, and
 grounding metadata. Alpine owns only transient scroll, focus, draft,
 attachment-chip, Process, loading, notification, and theme state. Ky is not
@@ -158,6 +167,20 @@ audio upload -> timestamped transcription -> transcript sidecar
   -> selected Chroma collection -> normal retrieval / citation / verification
 ```
 
+The persistent source UI accepts PDF, TXT, MD, MP3, WAV, and M4A according to
+the same server-side validation used by ingestion. Current-turn attachments
+remain a separate composer action and are sent directly with that one message.
+
 The experimental RAG Lab adds a separate evidence path rather than a fourth
 trust mode: vector seeds -> bounded one-hop SQLite graph expansion ->
 evidence-backed nodes and edges -> inspectable comparison.
+
+## Known limitations
+
+This is a local, single-user educational application. SQLite, local uploads,
+and Chroma are not production storage boundaries; indexing is synchronous; the
+verifier is probabilistic and adds latency; audio quality depends on the input
+and transcription model; and the graph path is an experiment whose results
+must be compared honestly with direct vector retrieval. OCR, Search grounding,
+streaming, video/YouTube, authentication, deployment, and the Research Agent
+are intentionally deferred.

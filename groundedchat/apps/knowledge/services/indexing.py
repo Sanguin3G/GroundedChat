@@ -107,6 +107,14 @@ def index_document(
         document.error_message = ""
         document.page_count = len(pages) if document.document_type == "pdf" else None
         document.chunk_count = len(chunks)
+        if transcript_result is not None:
+            document.duration_seconds = (
+                max(
+                    (segment.end_seconds for segment in transcript_result.segments),
+                    default=0.0,
+                )
+                or None
+            )
         document.indexed_at = timezone.now()
         document.save(
             update_fields=(
@@ -114,6 +122,7 @@ def index_document(
                 "error_message",
                 "page_count",
                 "chunk_count",
+                "duration_seconds",
                 "indexed_at",
                 "transcript_path",
                 "updated_at",
@@ -142,12 +151,15 @@ def index_document(
             document.transcript_path = ""
         document.error_message = str(message)[:500]
         document.chunk_count = 0
+        if not previous_transcript_path:
+            document.duration_seconds = None
         document.indexed_at = None
         document.save(
             update_fields=(
                 "status",
                 "error_message",
                 "chunk_count",
+                "duration_seconds",
                 "indexed_at",
                 "transcript_path",
                 "updated_at",

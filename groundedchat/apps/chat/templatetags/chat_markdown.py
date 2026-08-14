@@ -67,3 +67,23 @@ def evidence_preview(value: str) -> str:
     text = re.sub(r"#{1,6}\s*", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
+
+
+@register.filter
+def format_timestamp(value: object) -> str:
+    """Render audio evidence timestamps as a compact player-friendly clock."""
+    try:
+        total_seconds = max(0, int(float(value or 0)))
+    except TypeError, ValueError:
+        return "00:00"
+    minutes, seconds = divmod(total_seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes:02d}:{seconds:02d}"
+
+
+@register.filter
+def timestamp_range(start: object, end: object) -> str:
+    """Render a start/end range without exposing raw floating-point seconds."""
+    return f"{format_timestamp(start)}–{format_timestamp(end)}"

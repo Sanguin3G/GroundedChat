@@ -33,7 +33,7 @@
           <article class="message-row message-row--user">
             <div class="message-meta"><span>You</span><time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"H:i" }}</time></div>
             <div class="user-message">
-              <p>{{ message.content }}</p>
+              <p id="message-body-{{ message.pk }}">{{ message.content }}</p>
               {% if message.attachments.all %}
                 <div class="message-attachments" aria-label="Attached files">
                   {% for attachment in message.attachments.all %}
@@ -44,6 +44,16 @@
                   {% endfor %}
                 </div>
               {% endif %}
+            </div>
+            <div class="message-actions message-actions--user" aria-label="Message actions">
+              <button class="quiet-button message-action-button" type="button" data-copy-target="message-body-{{ message.pk }}" data-copy-label="Copy message" aria-label="Copy message" title="Copy message">
+                <svg class="utility-icon" aria-hidden="true"><use href="#icon-copy"></use></svg>
+                <span>Copy message</span>
+              </button>
+              <button class="quiet-button message-action-button" type="button" data-edit-message="message-body-{{ message.pk }}" aria-label="Edit message" title="Edit message">
+                <svg class="utility-icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
+                <span>Edit message</span>
+              </button>
             </div>
           </article>
         {% else %}
@@ -63,10 +73,17 @@
                 {% endif %}
               {% endwith %}
               <div class="message-actions">
-                <button class="quiet-button copy-button" type="button" data-copy-target="message-body-{{ message.pk }}">
+                <button class="quiet-button copy-button message-action-button" type="button" data-copy-target="message-body-{{ message.pk }}" data-copy-label="Copy response" aria-label="Copy response" title="Copy response">
                   <svg class="utility-icon" aria-hidden="true"><use href="#icon-copy"></use></svg>
-                  <span>Copy</span>
+                  <span>Copy response</span>
                 </button>
+                <form class="message-action-form" method="post" action="{% url 'chat:retry_message' conversation.pk message.pk %}" hx-post="{% url 'chat:retry_message' conversation.pk message.pk %}" hx-target="#message-list" hx-swap="outerHTML" hx-select="#message-list" hx-indicator="#generation-indicator" data-chat-action="retry" data-conversation-id="{{ conversation.pk }}">
+                  {% csrf_token %}
+                  <button class="quiet-button message-action-button" type="submit" aria-label="Try again" title="Try again">
+                    <svg class="utility-icon" aria-hidden="true"><use href="#icon-retry"></use></svg>
+                    <span>Try again</span>
+                  </button>
+                </form>
               </div>
               {% with grounding=message.generation_metadata.grounding %}
                 {% if grounding.citations %}
@@ -75,7 +92,7 @@
                     {% for citation in grounding.citations %}
                       {% for source in grounding.retained %}
                         {% if source.evidence_id == citation %}
-                          <a class="source-link" href="#evidence-{{ message.pk }}-{{ source.evidence_id }}">[{{ citation }}] {{ source.title }}{% if source.page_number %} · p.{{ source.page_number }}{% endif %}</a>
+                          <a class="source-link" href="#evidence-{{ message.pk }}-{{ source.evidence_id }}" data-evidence-target="evidence-{{ message.pk }}-{{ source.evidence_id }}">[{{ citation }}] {{ source.title }}{% if source.page_number %} · p.{{ source.page_number }}{% endif %}{% if source.source_kind == "audio" %} · {{ source.start_seconds|timestamp_range:source.end_seconds }}{% endif %}</a>
                         {% endif %}
                       {% endfor %}
                     {% endfor %}
@@ -167,9 +184,10 @@
                               </details>
                             {% endif %}
                             {% if source.source_kind == "audio" and source.source_url %}
-                              <small class="audio-source-range">Transcript · {{ source.start_seconds|floatformat:0 }}s–{{ source.end_seconds|floatformat:0 }}s</small>
-                              <audio id="audio-{{ message.pk }}-{{ source.evidence_id }}" class="evidence-audio" controls preload="none" src="{{ source.source_url }}"></audio>
-                              <button class="quiet-button audio-play-button" type="button" data-audio-start="{{ source.start_seconds }}" data-audio-target="audio-{{ message.pk }}-{{ source.evidence_id }}">Play from {{ source.start_seconds|floatformat:0 }}s</button>
+                               <small class="audio-source-range audio-source-range--readable">Transcript: {{ source.start_seconds|timestamp_range:source.end_seconds }}</small>
+                               <small class="audio-source-range">Transcript · {{ source.start_seconds|floatformat:0 }}s–{{ source.end_seconds|floatformat:0 }}s</small>
+                               <audio id="audio-{{ message.pk }}-{{ source.evidence_id }}" class="evidence-audio" controls preload="none" src="{{ source.source_url }}"></audio>
+                               <button class="quiet-button audio-play-button" type="button" data-audio-start="{{ source.start_seconds }}" data-audio-target="audio-{{ message.pk }}-{{ source.evidence_id }}">Play from {{ source.start_seconds|format_timestamp }}</button>
                             {% endif %}
                           </article>
                         {% endfor %}
@@ -291,11 +309,11 @@
                     <small>PNG, JPEG, WEBP, or PDF</small>
                   </span>
                 </label>
-                <p class="attachment-menu__note">Up to 15 MB per file · sent with this message</p>
+                 <p class="attachment-menu__note">Up to 15 MB per file · sent with this message. For reusable documents or audio, add them from Knowledge.</p>
               </div>
             </div>
             <input id="attachments" name="attachments" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple x-ref="attachments" @change="selectFiles($event)">
-            <span class="composer-hint">Files stay attached to this turn</span>
+             <span class="composer-hint">This turn only · reusable sources belong in Knowledge</span>
           </div>
           <div id="composer-settings" class="composer-submit-group run-context-summary" aria-live="polite">
             <span class="run-context-summary__text" title="Change this in Run Settings">{{ model_label|cut:"Gemini " }} · {{ thinking_label|cut:"Model " }} · {{ source_label }}{% if selected_knowledge_base %} · {{ strategy_label }}{% if exploration_effective %} · Explore{% endif %}{% endif %}</span>
@@ -402,7 +420,7 @@
     </section>
 
     <section class="settings-group status-group" aria-labelledby="capability-heading">
-      <div class="legend-row"><h3 id="capability-heading">Capabilities</h3><span class="setting-note">Day 2</span></div>
+      <div class="legend-row"><h3 id="capability-heading">Capabilities</h3><span class="setting-note">Local</span></div>
       <div class="capability-row"><span class="status-dot {% if selected_knowledge_base %}status-dot--good{% else %}status-dot--muted{% endif %}"></span><span><strong>Knowledge</strong><small>{% if selected_knowledge_base %}{{ selected_knowledge_base.name }} · {{ strategy_label }}{% else %}None — General Gemini · grounding off{% endif %}</small></span></div>
       <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Google Search</strong><small>Off · controlled RAG baseline</small></span></div>
       <div class="capability-row"><span class="status-dot status-dot--good"></span><span><strong>Process metadata</strong><small>Provider + grounding checks</small></span></div>

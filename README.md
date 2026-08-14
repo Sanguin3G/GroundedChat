@@ -7,22 +7,23 @@ GraphRAG comparison.
 
 ## Goal
 
-Build an understandable four-day baseline that makes model behavior,
-attachments, retrieval, evidence, and evaluation visible instead of hiding
-them behind a large framework.
+Make model behavior, attachments, retrieval, evidence, and evaluation visible
+instead of hiding them behind a large framework.
 
 ## Current status
 
-Day 3.5 is implemented: persistent multimodal Gemini chat, isolated selectable
-knowledge bases, PDF/TXT/Markdown ingestion, Gemini Embedding 2 at 768
-dimensions, local Chroma persistence, Balanced, Strict, and Hybrid retrieval,
-claim-level grounding verification, one-at-most repair behavior, reproducible
-calibration/holdout evaluation, retrieval diagnostics, citations, and
-evidence-based abstention. Knowledge audio is transcribed into timestamped
-reusable evidence, and `/lab/` compares vector retrieval with a bounded
-evidence-backed graph expansion. The composer includes a compact AI Studio-like
-upload dock for implemented current-turn actions. Conversations can also be pinned,
-archived/restored, or permanently deleted with confirmation. See
+GroundedChat is feature-frozen: it provides persistent multimodal Gemini chat,
+isolated selectable knowledge bases, PDF/TXT/Markdown/audio ingestion, Gemini
+Embedding 2 at 768 dimensions, local Chroma persistence, Balanced, Strict, and
+Hybrid retrieval, claim-level grounding verification, one-at-most repair,
+reproducible calibration/holdout evaluation, retrieval diagnostics, citations,
+and evidence-based abstention. The Knowledge pane exposes an explicit Add
+source flow for reusable sources; audio is transcribed into timestamped
+evidence and remains queryable on later turns. `/lab/` compares vector
+retrieval with a bounded evidence-backed graph expansion. The composer keeps
+temporary current-turn attachments separate from reusable Knowledge sources.
+Conversations can also be pinned, archived/restored, or permanently deleted
+with confirmation. See
 [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## Stack
@@ -30,7 +31,7 @@ archived/restored, or permanently deleted with confirmation. See
 - Python 3.14, uv, Django, SQLite
 - Django Templates, HTMX, Alpine.js, Tailwind CSS
 - `google-genai` for Gemini generation and embeddings
-- LangChain text splitting and Chroma for the explicit Day 2 knowledge path
+- LangChain text splitting and Chroma for the explicit knowledge path
 - Python-Markdown and Bleach for safe server-rendered answers
 
 ## Quick start
@@ -77,16 +78,11 @@ uv run python manage.py evaluate_grounding --provider=fake --split=calibration -
 See [docs/development.md](docs/development.md) for Windows/PyCharm setup and
 the opt-in provider smoke utility.
 
-## Roadmap
+## Deferred scope
 
-Day 1: persistent multimodal Gemini chat. Day 1.75: server-rendered
-interaction QoL. Day 2: multi-knowledge-base ingestion, Embedding 2, Chroma,
-Balanced/Strict/Hybrid RAG, citations, abstention, and Knowledge exploration.
-Day 3: claim-level verifier, calibration/holdout evaluation, and measured
-grounding hardening. Day 3.5: Audio RAG, lightweight graph retrieval,
-visualization, and RAG Lab.
-Final Day 4: freeze, documentation, demo preparation, and optional GraphRAG
-analysis.
+Research Agent, Search grounding, streaming, video/YouTube, authentication,
+deployment, production storage, and full GraphRAG remain intentionally out of
+scope. The bounded graph experiment remains available through `/lab/`.
 
 ## Documentation
 
@@ -95,6 +91,16 @@ analysis.
 - [UI design](docs/ui-design.md)
 - [Scope](docs/scope.md)
 - [Development](docs/development.md)
+- [Project map](docs/PROJECT_MAP.md)
+
+## Known limitations
+
+GroundedChat is a local, single-user educational application. SQLite, local
+uploads, and Chroma are development storage rather than production boundaries;
+indexing is synchronous; the verifier is probabilistic and adds latency; and
+the graph path is an inspectable experiment, not a proven replacement for
+vector retrieval. OCR, web/Search grounding, streaming, video/YouTube,
+authentication, deployment, and the Research Agent remain out of scope.
 
 ## Data and privacy
 

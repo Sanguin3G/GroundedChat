@@ -71,6 +71,7 @@ class KnowledgeDocument(models.Model):
     chunk_count = models.PositiveIntegerField(default=0)
     document_type = models.CharField(max_length=16)
     transcript_path = models.CharField(max_length=255, blank=True)
+    duration_seconds = models.FloatField(null=True, blank=True)
     is_overview = models.BooleanField(default=False)
     version = models.CharField(max_length=80, blank=True)
     effective_date = models.DateField(null=True, blank=True)

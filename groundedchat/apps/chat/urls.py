@@ -23,6 +23,11 @@ urlpatterns = [
         name="send_message",
     ),
     path(
+        "conversation/<int:conversation_id>/messages/<int:message_id>/retry/",
+        views.retry_message_view,
+        name="retry_message",
+    ),
+    path(
         "conversation/<int:conversation_id>/pin/",
         views.toggle_pin,
         name="toggle_pin",

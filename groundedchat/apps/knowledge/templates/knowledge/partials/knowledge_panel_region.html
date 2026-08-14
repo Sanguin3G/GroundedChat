@@ -1,0 +1,91 @@
+<section id="knowledge-region" class="knowledge-nav" aria-label="Knowledge bases" data-sidebar-scroll="knowledge">
+
+{% if knowledge_notice %}<p class="inline-notice inline-notice--success" role="status">{{ knowledge_notice }}</p>{% endif %}
+{% if knowledge_error %}<p class="inline-notice inline-notice--error" role="alert">{{ knowledge_error }}</p>{% endif %}
+
+<form class="knowledge-create-form" method="post" action="{% url 'knowledge:create_knowledge_base' %}" hx-post="{% url 'knowledge:create_knowledge_base' %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-indicator="#knowledge-indicator" data-chat-action="knowledge-base">
+  {% csrf_token %}
+  <div class="knowledge-create-row">
+    <input class="knowledge-create-input" type="text" name="name" placeholder="New knowledge base" maxlength="120" aria-label="New knowledge base name">
+    <button class="quiet-button" type="submit">Create</button>
+  </div>
+</form>
+
+<div class="knowledge-base-list" x-data="knowledgeAccordion()" x-init="init()">
+  {% for knowledge_base in knowledge_bases %}
+    <details class="knowledge-base-item" data-knowledge-id="{{ knowledge_base.pk }}"{% if open_knowledge_base_id == knowledge_base.pk %} open{% endif %} @toggle="persist($event)">
+      <summary>
+        <svg class="object-icon object-icon--small" aria-hidden="true"><use href="#icon-knowledge"></use></svg>
+        <span class="knowledge-base-summary">
+          <strong>{{ knowledge_base.name }}</strong>
+          <small>{{ knowledge_base.documents.count }} source{{ knowledge_base.documents.count|pluralize }} · isolated collection</small>
+        </span>
+        {% if knowledge_base.is_demo %}<span class="section-badge">Demo</span>{% endif %}
+      </summary>
+      <div class="knowledge-base-detail">
+        <div class="knowledge-base-detail__intro">
+          <p class="field-note">{{ knowledge_base.description|default:"Reusable source-grounded knowledge." }}</p>
+          <button class="quiet-button knowledge-add-source" type="button" data-source-toggle="knowledge-source-form-{{ knowledge_base.pk }}" aria-controls="knowledge-source-form-{{ knowledge_base.pk }}" aria-expanded="{% if open_knowledge_base_id == knowledge_base.pk %}true{% else %}false{% endif %}">
+            <svg class="utility-icon" aria-hidden="true"><use href="#icon-upload"></use></svg>
+            <span>Add source</span>
+          </button>
+        </div>
+        <div id="knowledge-source-form-{{ knowledge_base.pk }}" class="knowledge-source-popover"{% if open_knowledge_base_id != knowledge_base.pk %} hidden{% endif %}>
+          <p class="knowledge-source-popover__title">Add to {{ knowledge_base.name }}</p>
+          <p class="knowledge-source-popover__copy">Upload a persistent Knowledge Source for future grounded turns.</p>
+          <form class="knowledge-upload-form" method="post" action="{% url 'knowledge:upload_document' knowledge_base.pk %}" enctype="multipart/form-data" hx-post="{% url 'knowledge:upload_document' knowledge_base.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-indicator="#knowledge-indicator-{{ knowledge_base.pk }}" data-chat-action="knowledge-source" data-conversation-id="{{ conversation.pk|default:'' }}">
+            {% csrf_token %}
+            <label class="knowledge-upload-label" for="knowledge-file-{{ knowledge_base.pk }}">Upload knowledge source</label>
+            <input id="knowledge-file-{{ knowledge_base.pk }}" name="document" type="file" accept="application/pdf,text/plain,text/markdown,.md,.markdown,.txt,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/m4a,.mp3,.wav,.m4a" required>
+            <p class="field-note">PDF, TXT, MD, MP3, WAV, or M4A · up to 15 MB</p>
+            <label class="knowledge-upload-label" for="knowledge-title-{{ knowledge_base.pk }}">Title <span>(optional)</span></label>
+            <input id="knowledge-title-{{ knowledge_base.pk }}" class="knowledge-create-input" type="text" name="title" maxlength="180" placeholder="Use the filename if blank">
+            <div class="knowledge-upload-submit">
+              <button class="quiet-button" type="submit">Process source</button>
+              <span id="knowledge-indicator-{{ knowledge_base.pk }}" class="knowledge-indicator" role="status">Processing source… Transcribing and indexing.</span>
+            </div>
+          </form>
+        </div>
+        <div class="knowledge-document-list">
+          {% for document in knowledge_base.documents.all %}
+            <article class="knowledge-document-row">
+              <span class="knowledge-document-icon" aria-hidden="true">
+                <svg class="object-icon object-icon--tiny"><use href="{% if document.document_type == 'audio' %}#icon-audio{% else %}#icon-attachment{% endif %}"></use></svg>
+              </span>
+              <span class="knowledge-document-copy">
+                <strong>{{ document.title }}</strong>
+                <small class="knowledge-document-meta">{{ document.document_type|upper }}{% if document.duration_seconds %} · {{ document.duration_seconds|floatformat:0 }} sec{% endif %}{% if document.chunk_count %} · {{ document.chunk_count }} chunks{% endif %}{% if document.version %} · v{{ document.version }}{% endif %}{% if document.effective_date %} · {{ document.effective_date|date:'Y-m-d' }}{% endif %}</small>
+                <small class="knowledge-document-status knowledge-document-status--{{ document.status }}">{{ document.status|title }}</small>
+                {% if document.error_message %}<small class="error-copy">{{ document.error_message }}</small>{% endif %}
+              </span>
+              <span class="knowledge-document-actions">
+                <button class="icon-button icon-button--small" type="button" data-inspect-trigger data-inspect-target="knowledge-inspector-{{ document.pk }}" data-inspect-title="{{ document.title }}" hx-get="{% url 'knowledge:inspect_document' document.pk %}" hx-target="#knowledge-inspector-{{ document.pk }}" hx-swap="innerHTML" hx-indicator="#knowledge-indicator-{{ knowledge_base.pk }}" data-chat-action="knowledge-inspect" aria-expanded="false" title="Inspect {{ document.title }}" aria-label="Inspect {{ document.title }}">View</button>
+                <form method="post" action="{% url 'knowledge:reindex_document' document.pk %}" hx-post="{% url 'knowledge:reindex_document' document.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-indicator="#knowledge-indicator-{{ knowledge_base.pk }}" data-chat-action="knowledge-reindex" data-conversation-id="{{ conversation.pk|default:'' }}">
+                  {% csrf_token %}<button class="icon-button icon-button--small" type="submit" title="Reindex {{ document.title }}" aria-label="Reindex {{ document.title }}">↻</button>
+                </form>
+                <form method="post" action="{% url 'knowledge:delete_document' document.pk %}" hx-post="{% url 'knowledge:delete_document' document.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-indicator="#knowledge-indicator-{{ knowledge_base.pk }}" data-chat-action="knowledge-delete" data-confirm-action="Delete {{ document.title }} from this Knowledge Base?" data-conversation-id="{{ conversation.pk|default:'' }}">
+                  {% csrf_token %}<button class="icon-button icon-button--small" type="submit" title="Delete {{ document.title }}" aria-label="Delete {{ document.title }}">×</button>
+                </form>
+              </span>
+            </article>
+            <div id="knowledge-inspector-{{ document.pk }}" class="knowledge-inspector" hidden></div>
+          {% empty %}
+            <p class="muted-copy">No Knowledge Sources yet. Add a PDF, text file, Markdown file, or audio recording.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </details>
+  {% empty %}
+    <p class="muted-copy">Create a Knowledge Base to begin adding reusable sources.</p>
+  {% endfor %}
+</div>
+<span id="knowledge-indicator" class="knowledge-indicator" role="status">Processing source…</span>
+</section>
+
+{% if added_knowledge_base %}
+  <option
+    id="knowledge-base-option-{{ added_knowledge_base.pk }}"
+    value="{{ added_knowledge_base.pk }}"
+    hx-swap-oob="beforeend:#knowledge-source"
+  >{{ added_knowledge_base.name }}</option>
+{% endif %}

@@ -21,6 +21,11 @@ urlpatterns = [
         name="reindex_document",
     ),
     path(
+        "document/<int:document_id>/inspect/",
+        views.inspect_document,
+        name="inspect_document",
+    ),
+    path(
         "document/<int:document_id>/delete/",
         views.delete_document,
         name="delete_document",
