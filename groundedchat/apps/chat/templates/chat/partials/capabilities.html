@@ -1,0 +1,6 @@
+<section class="settings-group status-group" id="settings-capabilities" aria-labelledby="capability-heading">
+  <div class="legend-row"><h3 id="capability-heading">Capabilities</h3><span class="setting-note">Local</span></div>
+  <div class="capability-row"><span class="status-dot {% if selected_knowledge_base %}status-dot--good{% else %}status-dot--muted{% endif %}"></span><span><strong>Knowledge</strong><small>{% if selected_knowledge_base %}{{ selected_knowledge_base.name }} · {{ strategy_label }}{% else %}None — General Gemini · grounding off{% endif %}</small></span></div>
+  <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Google Search</strong><small>Off · controlled RAG baseline</small></span></div>
+  <div class="capability-row"><span class="status-dot status-dot--good"></span><span><strong>Process metadata</strong><small>Provider + grounding checks</small></span></div>
+</section>

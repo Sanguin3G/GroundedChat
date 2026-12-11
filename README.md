@@ -31,7 +31,7 @@ with confirmation. See
 - Python 3.14, uv, Django, SQLite
 - Django Templates, HTMX, Alpine.js, Tailwind CSS
 - `google-genai` for Gemini generation and embeddings
-- LangChain text splitting and Chroma for the explicit knowledge path
+- `langchain-text-splitters` for chunking and Chroma for vectors (no other LangChain packages)
 - Python-Markdown and Bleach for safe server-rendered answers
 
 ## Quick start
@@ -51,15 +51,16 @@ Open <http://127.0.0.1:8000/>.
 
 Copy `.env.example` to `.env`. Keep `GEMINI_API_KEY` and
 `DJANGO_SECRET_KEY` only in that ignored file. The default model is
-`gemini-3.5-flash-lite`; `gemini-3.6-flash` is an explicit demo choice.
+`gemini-3.5-flash-lite`; `gemini-4-hydrogen` is the explicit demo choice.
 Search grounding defaults off. The system/dark/light theme preference is
 stored only in the local browser.
 
 Seed the fictional Vietnam-focused demo corpus explicitly when the Gemini key
-is available:
+is available, or offline with `GROUNDEDCHAT_FAKE_PROVIDER=true`:
 
 ```text
 uv run python manage.py seed_demo_knowledge
+uv run python manage.py seed_demo_knowledge --provider=fake
 ```
 
 ## Development commands
@@ -97,7 +98,7 @@ scope. The bounded graph experiment remains available through `/lab/`.
 
 GroundedChat is a local, single-user educational application. SQLite, local
 uploads, and Chroma are development storage rather than production boundaries;
-indexing is synchronous; the verifier is probabilistic and adds latency; and
+background indexing is an in-process thread, not a job queue; the verifier is probabilistic and adds latency; and
 the graph path is an inspectable experiment, not a proven replacement for
 vector retrieval. OCR, web/Search grounding, streaming, video/YouTube,
 authentication, deployment, and the Research Agent remain out of scope.
@@ -106,5 +107,5 @@ authentication, deployment, and the Research Agent remain out of scope.
 
 Use only public, synthetic, or personally owned test material with external
 LLM APIs. Do not use confidential, regulated, or sensitive data. Local
-SQLite, uploads, and future Chroma files are development data, not a
+SQLite, uploads, and Chroma files are development data, not a
 production privacy boundary. Never commit credentials.

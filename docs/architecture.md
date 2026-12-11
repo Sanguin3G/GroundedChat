@@ -35,6 +35,15 @@ Browser
         +-- GenerationProvider -> Gemini API
 ```
 
+Every external integration is resolved through one factory:
+`get_generation_provider`, `get_verification_provider`,
+`get_embedding_provider`, `get_transcription_provider`, and
+`get_search_store`. With `GROUNDEDCHAT_FAKE_PROVIDER=true` they return the
+deterministic fakes, and search reads the tracked sample corpus instead of
+Chroma. The supported models and their thinking levels are one registry,
+`GEMINI_MODELS` in `chat/providers/__init__.py`; model-field choices,
+settings validation, and the thinking control all derive from it.
+
 The outer workbench remains mounted during normal HTMX actions. The message
 viewport, composer, settings, sidebar, and notification regions are stable;
 the message list and other narrow regions are replaceable. Small OOB swaps
@@ -74,10 +83,11 @@ Selected knowledge-base mode:
 
 ```text
 upload
-  -> validate
+  -> validate, save as Processing, return the panel at once
+  -> (background thread after commit; the row polls every 2 s)
   -> extract PDF/TXT/Markdown
   -> normalize
-  -> split into chunks
+  -> split into chunks labelled with their nearest heading
   -> Gemini Embedding 2 @ 768 dimensions
   -> one isolated Chroma collection per KnowledgeBase
 
@@ -111,9 +121,13 @@ company-specific claim while keeping clearly separated general context allowed.
 The verifier receives only the question, selected base, retained evidence,
 metadata, answer, status, and citations; it never receives hidden reasoning.
 
-Retrieval thresholds and candidate budgets are centralized and calibrated with
-the tracked `evaluation/cases/groundedchat_v1.yaml` dataset. The evaluation
-tooling is developer-only; it is not another runtime web architecture.
+Generation, citation checks, and verification for one request live in
+`generation.answer_request`, which both the chat view and the evaluator call;
+the evidence handed to the prompt comes from `generation.grounding_payload`.
+Provider failures are persisted as an error turn that Retry regenerates in
+place. Retrieval thresholds and candidate budgets are centralized and
+calibrated with `evaluation/cases/groundedchat_v1.yaml`; the evaluator is
+developer-only tooling, not another runtime path.
 
 Raw embedding vectors never enter SQLite. Chroma collection metadata records
 the knowledge-base identity, embedding model, dimensions, cosine metric, and
@@ -122,14 +136,13 @@ error and requires re-indexing.
 
 ## Boundaries
 
-Day 1 chat attachments remain immediate current-turn Gemini multimodal
-context. They are not indexed. Day 2 knowledge documents are reusable,
-extractable text sources and are not silently sent as chat attachments.
+Chat attachments are immediate current-turn Gemini multimodal context and are
+never indexed. Knowledge documents are reusable sources and are never silently
+sent as chat attachments.
 
 Google Search grounding is a separate optional web-source capability and is
 off. It cannot rescue a selected knowledge base. Audio knowledge, the
-lightweight evidence graph, and RAG Lab are implemented Day 3.5 extensions.
-Search execution, Codex, streaming, video/YouTube, agents, and full GraphRAG
+lightweight evidence graph, and RAG Lab are implemented. Search execution, Codex, streaming, video/YouTube, agents, and full GraphRAG
 remain deferred.
 
 Permanent conversation deletion removes local ad-hoc chat attachment files;
@@ -146,18 +159,20 @@ Conversation rename state and Knowledge-pane expansion are separate from
 canonical selected-source state: the former is persisted/transient UI state,
 while the latter determines retrieval routing.
 
-Day 3.5 interaction refinements keep Process details as native
+Process details stay as native
 `details`/`summary` disclosures keyed by message ID. Sidebar Conversations and
 Knowledge sections use the same local disclosure pattern. Both sections start
 open and use proportional flex space; their conversation/knowledge lists are
 the actual scroll containers, so long content cannot overlap the sibling
 section or footer. Closing one section reallocates its space to the other.
-Run Settings auto-persist on control change. The response targets only a small
-status fragment plus dependent controls and the composer summary; it never
-replaces the settings pane or message list. Requests use `queue last`, and the
+Run Settings auto-persist on control change through `RunSettingsForm`. The
+HTMX response is `settings_update.html`, which contains only the fragments a
+setting can change (status, thinking control, knowledge controls,
+capabilities, composer summary, empty state); it never replaces the settings
+pane or message list. Requests use `queue last`, and the
 server normalizes only direct dependencies. Below the wide desktop breakpoint,
-the existing settings pane becomes a right-side drawer rather than
-disappearing.
+the settings pane becomes a right-side drawer; on phones the sidebar becomes
+a left-side drawer.
 
 Audio knowledge follows the same selected-KB boundary:
 
@@ -178,7 +193,8 @@ evidence-backed nodes and edges -> inspectable comparison.
 ## Known limitations
 
 This is a local, single-user educational application. SQLite, local uploads,
-and Chroma are not production storage boundaries; indexing is synchronous; the
+and Chroma are not production storage boundaries; background indexing is an
+in-process thread rather than a job queue; the
 verifier is probabilistic and adds latency; audio quality depends on the input
 and transcription model; and the graph path is an experiment whose results
 must be compared honestly with direct vector retrieval. OCR, Search grounding,

@@ -1,48 +1,72 @@
-"""Synchronous document extraction, embedding, and Chroma indexing."""
+"""Document extraction, embedding, and Chroma indexing.
+
+`index_document` runs synchronously (seeding, tests, reindex fallback).
+`index_document_in_background` runs the same work in a daemon thread after the
+current transaction commits, so an upload request returns immediately and the
+Knowledge panel polls the document's status.
+"""
 
 from __future__ import annotations
 
 import hashlib
-import json
-from pathlib import Path, PurePath
+import logging
+import threading
+from dataclasses import dataclass
+from pathlib import PurePath
 
 from django.conf import settings
+from django.db import close_old_connections, transaction
 from django.utils import timezone
 
-from ..models import KnowledgeDocument
+from ..models import KnowledgeBase, KnowledgeDocument
 from .chunking import chunk_pages
-from .embeddings import EmbeddingProvider, GeminiEmbeddingProvider
+from .embeddings import EmbeddingProvider, get_embedding_provider
 from .extraction import ExtractionError, extract_document
 from .transcription import (
     AudioTranscriptionProvider,
-    GeminiAudioTranscriptionProvider,
     TranscriptResult,
-    TranscriptSegment,
+    delete_transcript,
+    get_transcription_provider,
+    read_transcript,
+    write_transcript,
 )
 from .vector_store import ChromaKnowledgeStore
+
+logger = logging.getLogger(__name__)
+
+EMBEDDING_BATCH_SIZE = 16
+DOCUMENT_TYPES = {
+    ".pdf": "pdf",
+    ".txt": "txt",
+    ".md": "md",
+    ".markdown": "md",
+    ".mp3": "audio",
+    ".wav": "audio",
+    ".m4a": "audio",
+    ".mp4": "audio",
+}
 
 
 class IndexingError(ValueError):
     """A document could not be safely indexed."""
 
 
-EMBEDDING_BATCH_SIZE = 16
+@dataclass(frozen=True)
+class AudioChunk:
+    """A transcript chunk that keeps its timestamp provenance."""
+
+    text: str
+    chunk_index: int
+    start_seconds: float
+    end_seconds: float
+    speaker: str = ""
+    page_number: int | None = None
+    section_title: str = ""
 
 
 def document_type_for_name(name: str) -> str:
-    suffix = PurePath(name).suffix.lower()
-    mapping = {
-        ".pdf": "pdf",
-        ".txt": "txt",
-        ".md": "md",
-        ".markdown": "md",
-        ".mp3": "audio",
-        ".wav": "audio",
-        ".m4a": "audio",
-        ".mp4": "audio",
-    }
     try:
-        return mapping[suffix]
+        return DOCUMENT_TYPES[PurePath(name).suffix.lower()]
     except KeyError as error:
         raise IndexingError(
             "Only PDF, TXT, Markdown, MP3, WAV, and M4A documents are supported."
@@ -53,6 +77,47 @@ def checksum_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def mark_starter_questions_stale(knowledge_base: KnowledgeBase) -> None:
+    """Cached Explore questions describe the old inventory; drop them."""
+    knowledge_base.generated_starter_questions = []
+    knowledge_base.starter_questions_generated_at = None
+    knowledge_base.save(
+        update_fields=(
+            "generated_starter_questions",
+            "starter_questions_generated_at",
+            "updated_at",
+        ),
+    )
+
+
+def index_document_in_background(document: KnowledgeDocument) -> None:
+    """Mark the document processing and index it in a thread after commit."""
+    document.status = KnowledgeDocument.STATUS_PROCESSING
+    document.error_message = ""
+    document.save(update_fields=("status", "error_message", "updated_at"))
+    document_id = document.pk
+
+    def run() -> None:
+        try:
+            index_document(
+                KnowledgeDocument.objects.select_related("knowledge_base").get(
+                    pk=document_id
+                )
+            )
+        except IndexingError:
+            pass  # The failure is stored on the document and shown in the panel.
+        except Exception:
+            logger.exception("Background indexing crashed for document %s", document_id)
+        finally:
+            close_old_connections()
+
+    transaction.on_commit(
+        lambda: threading.Thread(
+            target=run, name=f"index-document-{document_id}", daemon=True
+        ).start()
+    )
+
+
 def index_document(
     document: KnowledgeDocument,
     *,
@@ -60,9 +125,9 @@ def index_document(
     vector_store: ChromaKnowledgeStore | None = None,
     transcription_provider: AudioTranscriptionProvider | None = None,
 ) -> KnowledgeDocument:
-    """Index one document atomically enough for a small synchronous app."""
+    """Index one document; on any failure, leave no partial vectors behind."""
     store = vector_store or ChromaKnowledgeStore()
-    embedder = embedding_provider or GeminiEmbeddingProvider()
+    embedder = embedding_provider or get_embedding_provider()
     document.status = KnowledgeDocument.STATUS_PROCESSING
     document.error_message = ""
     document.save(update_fields=("status", "error_message", "updated_at"))
@@ -70,56 +135,47 @@ def index_document(
     try:
         store.delete_document(document.knowledge_base, document.pk)
         data = _read_file(document)
-        transcript_result = None
+        transcript = None
+        pages = []
         if document.document_type == "audio":
-            transcript_result = _load_or_transcribe(
-                document, data, transcription_provider
-            )
-            chunks = _chunk_transcript(transcript_result)
-            pages = []
+            transcript = _load_or_transcribe(document, data, transcription_provider)
+            chunks = _chunk_transcript(transcript)
         else:
             pages = extract_document(data, document.document_type)
             chunks = chunk_pages(pages)
         if not chunks:
             raise IndexingError("The document produced no usable chunks.")
 
-        all_embeddings: list[list[float]] = []
+        embeddings: list[list[float]] = []
         for start in range(0, len(chunks), EMBEDDING_BATCH_SIZE):
             batch = chunks[start : start + EMBEDDING_BATCH_SIZE]
-            all_embeddings.extend(
-                embedder.embed_documents([item.text for item in batch])
-            )
-        if len(all_embeddings) != len(chunks):
+            embeddings.extend(embedder.embed_documents([item.text for item in batch]))
+        if len(embeddings) != len(chunks):
             raise IndexingError("The embedding provider returned an incomplete batch.")
 
-        ids: list[str] = []
-        texts: list[str] = []
-        metadata: list[dict[str, object]] = []
-        for chunk, embedding in zip(chunks, all_embeddings, strict=True):
-            ids.append(
+        store.add_chunks(
+            document.knowledge_base,
+            [
                 f"kb:{document.knowledge_base_id}:doc:{document.pk}:chunk:{chunk.chunk_index}"
-            )
-            texts.append(chunk.text)
-            metadata.append(_chunk_metadata(document, chunk))
-        store.add_chunks(document.knowledge_base, ids, texts, metadata, all_embeddings)
+                for chunk in chunks
+            ],
+            [chunk.text for chunk in chunks],
+            [_chunk_metadata(document, chunk) for chunk in chunks],
+            embeddings,
+        )
 
         document.status = KnowledgeDocument.STATUS_READY
-        document.error_message = ""
         document.page_count = len(pages) if document.document_type == "pdf" else None
         document.chunk_count = len(chunks)
-        if transcript_result is not None:
+        if transcript is not None:
             document.duration_seconds = (
-                max(
-                    (segment.end_seconds for segment in transcript_result.segments),
-                    default=0.0,
-                )
+                max((segment.end_seconds for segment in transcript.segments), default=0)
                 or None
             )
         document.indexed_at = timezone.now()
         document.save(
             update_fields=(
                 "status",
-                "error_message",
                 "page_count",
                 "chunk_count",
                 "duration_seconds",
@@ -128,27 +184,22 @@ def index_document(
                 "updated_at",
             ),
         )
+        mark_starter_questions_stale(document.knowledge_base)
         return document
     except Exception as error:
         try:
             store.delete_document(document.knowledge_base, document.pk)
         except Exception:
-            pass
+            logger.warning("Could not remove partial vectors for %s", document.pk)
         message = (
             error.args[0]
             if isinstance(error, (IndexingError, ExtractionError)) and error.args
             else "Document indexing failed."
         )
+        if document.transcript_path != previous_transcript_path:
+            delete_transcript(document)
+            document.transcript_path = previous_transcript_path
         document.status = KnowledgeDocument.STATUS_FAILED
-        if (
-            document.document_type == "audio"
-            and document.transcript_path
-            and document.transcript_path != previous_transcript_path
-        ):
-            transcript = Path(settings.MEDIA_ROOT) / document.transcript_path
-            if transcript.is_file():
-                transcript.unlink()
-            document.transcript_path = ""
         document.error_message = str(message)[:500]
         document.chunk_count = 0
         if not previous_transcript_path:
@@ -192,20 +243,18 @@ def _chunk_metadata(document: KnowledgeDocument, chunk) -> dict[str, object]:
         "office_scope": document.office_scope,
         "department_scope": document.department_scope,
     }
-    if document.document_type == "audio":
-        metadata["source_kind"] = "audio"
-        metadata["source_url"] = document.file.url
     if chunk.page_number is not None:
         metadata["page_number"] = chunk.page_number
     if chunk.section_title:
         metadata["section_title"] = chunk.section_title
     if document.effective_date:
         metadata["effective_date"] = document.effective_date.isoformat()
-    if getattr(chunk, "start_seconds", None) is not None:
+    if isinstance(chunk, AudioChunk):
         metadata["source_kind"] = "audio"
-        metadata["start_seconds"] = round(float(chunk.start_seconds), 3)
-        metadata["end_seconds"] = round(float(chunk.end_seconds), 3)
-        if getattr(chunk, "speaker", ""):
+        metadata["source_url"] = document.file.url
+        metadata["start_seconds"] = round(chunk.start_seconds, 3)
+        metadata["end_seconds"] = round(chunk.end_seconds, 3)
+        if chunk.speaker:
             metadata["speaker"] = chunk.speaker
     return metadata
 
@@ -215,97 +264,34 @@ def _load_or_transcribe(
     data: bytes,
     provider: AudioTranscriptionProvider | None,
 ) -> TranscriptResult:
-    if document.transcript_path:
-        path = Path(settings.MEDIA_ROOT) / document.transcript_path
-        if path.is_file():
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-                return TranscriptResult(
-                    language=str(payload.get("language", "") or ""),
-                    segments=[
-                        TranscriptSegment(
-                            float(item["start_seconds"]),
-                            float(item["end_seconds"]),
-                            str(item["text"]),
-                            str(item.get("speaker", "") or ""),
-                        )
-                        for item in payload.get("segments", [])
-                    ],
-                )
-            except OSError, KeyError, TypeError, ValueError, json.JSONDecodeError:
-                pass
-    if provider is None:
-        if getattr(settings, "GROUNDEDCHAT_FAKE_PROVIDER", False):
-            from .transcription import FakeAudioTranscriptionProvider
-
-            provider = FakeAudioTranscriptionProvider()
-        else:
-            provider = GeminiAudioTranscriptionProvider(api_key=settings.GEMINI_API_KEY)
+    """Reuse a valid persisted transcript; otherwise transcribe and persist."""
+    existing = read_transcript(document)
+    if existing is not None and existing.segments:
+        return existing
+    provider = provider or get_transcription_provider()
     result = provider.transcribe(data, document.mime_type, document.original_name)
     if not result.segments:
         raise IndexingError("The audio produced no usable transcript segments.")
-    root = Path(settings.TRANSCRIPT_ROOT)
-    root.mkdir(parents=True, exist_ok=True)
-    relative = Path("transcripts") / f"{document.pk}-{document.sha256[:12]}.json"
-    path = Path(settings.MEDIA_ROOT) / relative
-    path.write_text(
-        json.dumps(
-            {
-                "language": result.language,
-                "segments": [
-                    {
-                        "start_seconds": segment.start_seconds,
-                        "end_seconds": segment.end_seconds,
-                        "text": segment.text,
-                        "speaker": segment.speaker,
-                    }
-                    for segment in result.segments
-                ],
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-    document.transcript_path = str(relative).replace("\\", "/")
+    document.transcript_path = write_transcript(document, result)
     document.save(update_fields=("transcript_path", "updated_at"))
     return result
 
 
-def _chunk_transcript(result: TranscriptResult):
-    from dataclasses import dataclass
-
-    @dataclass(frozen=True)
-    class AudioChunk:
-        text: str
-        chunk_index: int
-        page_number: int | None
-        section_title: str
-        start_index: int
-        start_seconds: float
-        end_seconds: float
-        speaker: str
-
-    chunks = []
-    current = []
+def _chunk_transcript(result: TranscriptResult) -> list[AudioChunk]:
+    """Group adjacent transcript segments up to the configured chunk size."""
+    chunks: list[AudioChunk] = []
+    texts: list[str] = []
     start = end = 0.0
     speaker = ""
-    limit = int(getattr(settings, "RAG_CHUNK_SIZE", 900))
     for segment in result.segments:
-        if current and len(" ".join(current)) + len(segment.text) > limit:
-            chunks.append(
-                AudioChunk(
-                    " ".join(current), len(chunks), None, "", 0, start, end, speaker
-                )
-            )
-            current = []
-        if not current:
+        if texts and len(" ".join(texts)) + len(segment.text) > settings.RAG_CHUNK_SIZE:
+            chunks.append(AudioChunk(" ".join(texts), len(chunks), start, end, speaker))
+            texts = []
+        if not texts:
             start = segment.start_seconds
             speaker = segment.speaker
-        current.append(segment.text)
+        texts.append(segment.text)
         end = segment.end_seconds
-    if current:
-        chunks.append(
-            AudioChunk(" ".join(current), len(chunks), None, "", 0, start, end, speaker)
-        )
+    if texts:
+        chunks.append(AudioChunk(" ".join(texts), len(chunks), start, end, speaker))
     return chunks

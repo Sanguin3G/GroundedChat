@@ -1,0 +1,20 @@
+<article class="knowledge-document-row" id="knowledge-document-{{ document.pk }}"{% if document.status == "processing" or document.status == "uploaded" %} hx-get="{% url 'knowledge:document_row' document.pk %}" hx-trigger="every 2s" hx-swap="outerHTML" aria-busy="true"{% endif %}>
+  <span class="knowledge-document-icon" aria-hidden="true">
+    <svg class="object-icon object-icon--tiny"><use href="{% if document.document_type == 'audio' %}#icon-audio{% else %}#icon-attachment{% endif %}"></use></svg>
+  </span>
+  <span class="knowledge-document-copy">
+    <strong>{{ document.title }}</strong>
+    <small class="knowledge-document-meta">{{ document.document_type|upper }}{% if document.duration_seconds %} · {{ document.duration_seconds|floatformat:0 }} sec{% endif %}{% if document.chunk_count %} · {{ document.chunk_count }} chunks{% endif %}{% if document.version %} · v{{ document.version }}{% endif %}{% if document.effective_date %} · {{ document.effective_date|date:'Y-m-d' }}{% endif %}</small>
+    <small class="knowledge-document-status knowledge-document-status--{{ document.status }}">{{ document.status|title }}</small>
+    {% if document.error_message %}<small class="error-copy">{{ document.error_message }}</small>{% endif %}
+  </span>
+  <span class="knowledge-document-actions">
+    <button class="icon-button icon-button--small" type="button" data-inspect-trigger data-inspect-target="knowledge-inspector-{{ document.pk }}" data-inspect-title="{{ document.title }}" hx-get="{% url 'knowledge:inspect_document' document.pk %}" hx-target="#knowledge-inspector-{{ document.pk }}" hx-swap="innerHTML" hx-indicator="#knowledge-indicator-{{ knowledge_base.pk }}" data-chat-action="knowledge-inspect" aria-expanded="false" title="Inspect {{ document.title }}" aria-label="Inspect {{ document.title }}">View</button>
+    <form method="post" action="{% url 'knowledge:reindex_document' document.pk %}" hx-post="{% url 'knowledge:reindex_document' document.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-indicator="#knowledge-indicator-{{ knowledge_base.pk }}" data-chat-action="knowledge-reindex" data-conversation-id="{{ conversation.pk|default:'' }}">
+      {% csrf_token %}<button class="icon-button icon-button--small" type="submit" title="Reindex {{ document.title }}" aria-label="Reindex {{ document.title }}">↻</button>
+    </form>
+    <form method="post" action="{% url 'knowledge:delete_document' document.pk %}" hx-post="{% url 'knowledge:delete_document' document.pk %}" hx-target="#knowledge-region" hx-swap="outerHTML" hx-indicator="#knowledge-indicator-{{ knowledge_base.pk }}" data-chat-action="knowledge-delete" data-confirm-action="Delete {{ document.title }} from this Knowledge Base?" data-conversation-id="{{ conversation.pk|default:'' }}">
+      {% csrf_token %}<button class="icon-button icon-button--small" type="submit" title="Delete {{ document.title }}" aria-label="Delete {{ document.title }}">×</button>
+    </form>
+  </span>
+</article>

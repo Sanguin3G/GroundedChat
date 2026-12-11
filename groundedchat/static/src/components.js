@@ -34,7 +34,9 @@ export function chatShell(config = {}) {
     showJumpToLatest: false,
     hasNewResponse: false,
     settingsOpen: false,
+    sidebarOpen: false,
     isCompact: false,
+    isPhone: false,
     settingsTrigger: null,
     notification: { message: "" },
     pendingRequest: null,
@@ -52,7 +54,19 @@ export function chatShell(config = {}) {
 
     updateCompactMode() {
       this.isCompact = window.matchMedia("(max-width: 1180px)").matches;
+      this.isPhone = window.matchMedia("(max-width: 760px)").matches;
       if (!this.isCompact) this.settingsOpen = false;
+      if (!this.isPhone) this.sidebarOpen = false;
+    },
+
+    toggleSidebar() {
+      this.sidebarOpen = !this.sidebarOpen;
+      if (this.sidebarOpen) this.$nextTick(() => document.querySelector("#conversation-sidebar-region .new-chat-form button")?.focus({ preventScroll: true }));
+    },
+
+    closeDrawers() {
+      this.sidebarOpen = false;
+      this.closeSettings();
     },
 
     get scrollElement() {
@@ -119,6 +133,7 @@ export function chatShell(config = {}) {
           this.restoreScroll(request.scrollTop);
           this.restoreFocus(request.focusId);
         } else if (action === "conversation") {
+          this.sidebarOpen = false;
           this.conversationId = String(request.conversationId || this.conversationId);
           this.restoreScrollPosition();
           this.updateScrollState();
@@ -179,7 +194,9 @@ export function chatShell(config = {}) {
 
     restoreScrollPosition() {
       const value = sessionStorage.getItem(this.scrollKey());
-      if (value !== null) this.restoreScroll(Number(value));
+      // A conversation opened for the first time starts at its latest message.
+      if (value === null) this.scrollToLatest({ behavior: "auto" });
+      else this.restoreScroll(Number(value));
     },
 
     notify(message) {
@@ -196,6 +213,22 @@ export function composerState(config = {}) {
     files: [],
     clientError: "",
     uploadMenuOpen: false,
+    elapsed: 0,
+    elapsedTimer: null,
+
+    startTimer() {
+      this.stopTimer();
+      const started = Date.now();
+      this.elapsedTimer = window.setInterval(() => {
+        this.elapsed = Math.floor((Date.now() - started) / 1000);
+      }, 1000);
+    },
+
+    stopTimer() {
+      window.clearInterval(this.elapsedTimer);
+      this.elapsedTimer = null;
+      this.elapsed = 0;
+    },
 
     init() {
       this.restoreDraft();

@@ -1,5 +1,8 @@
 <header id="conversation-header-region" class="conversation-header">
-  <div>
+  <button class="settings-drawer-trigger sidebar-drawer-trigger" type="button" x-show="isPhone" x-cloak @click="toggleSidebar()" :aria-expanded="sidebarOpen.toString()" aria-controls="conversation-sidebar-region" aria-label="Conversations and knowledge">
+    <svg class="utility-icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+  </button>
+  <div class="conversation-header__title">
     <span class="eyebrow">Conversation</span>
     <h1 id="conversation-header-title">{{ conversation.title }}</h1>
   </div>

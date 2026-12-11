@@ -3,7 +3,12 @@
     "name": "VinaQuick Motors",
     "slug": "vinaquick-motors",
     "description": "Fictional Vietnamese EV and mobility manuals for technical retrieval experiments.",
-    "is_demo": true
+    "is_demo": true,
+    "sample_questions": [
+      "What battery warranty applies to the VQ Aero?",
+      "What should I do if my car has been in flood water?",
+      "What does a red high-voltage warning light mean?"
+    ]
   },
   "documents": [
     {"filename": "00-company-product-overview.md", "title": "VinaQuick Motors — Company & Product Overview", "is_overview": true, "authority_rank": 20, "version": "2026.1", "effective_date": "2026-01-01", "office_scope": "Vietnam"},
@@ -12,6 +17,10 @@
     {"filename": "03-charging-home-guide.md", "title": "Charging & Home Charger Guide", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-01-20", "office_scope": "Vietnam"},
     {"filename": "04-service-roadside.md", "title": "Scheduled Service & Roadside Assistance Guide", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-01-25", "office_scope": "Vietnam"},
     {"filename": "05-software-app-faq.md", "title": "Software & Mobile App FAQ", "authority_rank": 20, "version": "2026.1", "effective_date": "2026-02-01", "office_scope": "Vietnam"},
-    {"filename": "06-service-addendum.md", "title": "Warranty & Service Addendum", "authority_rank": 50, "version": "2026.3", "effective_date": "2026-03-05", "office_scope": "Vietnam"}
+    {"filename": "06-service-addendum.md", "title": "Warranty & Service Addendum", "authority_rank": 50, "version": "2026.3", "effective_date": "2026-03-05", "office_scope": "Vietnam"},
+    {"filename": "07-dashboard-warnings.md", "title": "Dashboard Warning Guide", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-01-01"},
+    {"filename": "08-ownership-transfer.md", "title": "Ownership Transfer & Warranty Records Guide", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-01-01"},
+    {"filename": "09-flood-severe-weather.pdf", "text_filename": "09-flood-severe-weather.source.md", "title": "Flood & Severe Weather Guide", "authority_rank": 30, "version": "2026.1", "effective_date": "2026-05-01"},
+    {"filename": "10-service-advisor-briefing.wav", "transcript_filename": "10-service-advisor-briefing.transcript.json", "title": "Service Advisor Briefing — March 2026", "authority_rank": 15, "version": "2026.3", "effective_date": "2026-03-06"}
   ]
 }

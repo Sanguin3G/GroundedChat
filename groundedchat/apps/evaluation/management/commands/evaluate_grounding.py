@@ -2,7 +2,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from groundedchat.apps.evaluation.services import MODES, SPLITS, run_evaluation
+from groundedchat.apps.evaluation.runner import MODES, SPLITS, run_evaluation
 
 
 class Command(BaseCommand):

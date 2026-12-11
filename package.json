@@ -9,12 +9,12 @@
     "build": "npm run css:build && npm run js:build"
   },
   "dependencies": {
-    "alpinejs": "^3.16.0",
-    "htmx.org": "^2.0.10"
+    "alpinejs": "^3.17.6",
+    "htmx.org": "^2.0.11"
   },
   "devDependencies": {
-    "@tailwindcss/cli": "^4.3.3",
+    "@tailwindcss/cli": "^4.3.5",
     "esbuild": "^0.28.2",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.5"
   }
 }

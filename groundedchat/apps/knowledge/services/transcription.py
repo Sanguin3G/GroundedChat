@@ -27,29 +27,68 @@ class TranscriptResult:
     language: str = ""
 
 
-def read_transcript(document) -> TranscriptResult | None:
-    """Read a persisted transcript sidecar without invoking a provider."""
-    if not document.transcript_path:
-        return None
-    path = Path(settings.MEDIA_ROOT) / document.transcript_path
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        segments = [
-            TranscriptSegment(
-                max(0.0, float(item["start_seconds"])),
-                max(0.0, float(item["end_seconds"])),
-                " ".join(str(item["text"]).split()),
-                str(item.get("speaker", "") or ""),
-            )
-            for item in payload.get("segments", [])
-            if float(item["end_seconds"]) > float(item["start_seconds"])
-            and str(item.get("text", "")).strip()
-        ]
-    except OSError, KeyError, TypeError, ValueError, json.JSONDecodeError:
-        return None
+def transcript_from_payload(payload: object) -> TranscriptResult:
+    """Validate transcript JSON; raises KeyError, TypeError, or ValueError."""
+    if not isinstance(payload, dict):
+        raise TypeError("Transcript payload must be an object.")
+    segments = [
+        TranscriptSegment(
+            max(0.0, float(item["start_seconds"])),
+            max(0.0, float(item["end_seconds"])),
+            " ".join(str(item["text"]).split()),
+            str(item.get("speaker", "") or ""),
+        )
+        for item in payload.get("segments", [])
+        if float(item["end_seconds"]) > float(item["start_seconds"])
+        and str(item.get("text", "")).strip()
+    ]
     return TranscriptResult(
         segments=segments, language=str(payload.get("language", "") or "")
     )
+
+
+def transcript_path(document) -> Path | None:
+    if not document.transcript_path:
+        return None
+    return Path(settings.MEDIA_ROOT) / document.transcript_path
+
+
+def read_transcript(document) -> TranscriptResult | None:
+    """Read a persisted transcript sidecar without invoking a provider."""
+    path = transcript_path(document)
+    if path is None:
+        return None
+    try:
+        return transcript_from_payload(json.loads(path.read_text(encoding="utf-8")))
+    except OSError, KeyError, TypeError, ValueError:
+        return None
+
+
+def write_transcript(document, result: TranscriptResult) -> str:
+    """Persist a transcript sidecar under MEDIA_ROOT and return its relative path."""
+    relative = Path("transcripts") / f"{document.pk}-{document.sha256[:12]}.json"
+    path = Path(settings.MEDIA_ROOT) / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "language": result.language,
+        "segments": [
+            {
+                "start_seconds": segment.start_seconds,
+                "end_seconds": segment.end_seconds,
+                "text": segment.text,
+                "speaker": segment.speaker,
+            }
+            for segment in result.segments
+        ],
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return relative.as_posix()
+
+
+def delete_transcript(document) -> None:
+    path = transcript_path(document)
+    if path is not None and path.is_file():
+        path.unlink()
 
 
 class AudioTranscriptionProvider(Protocol):
@@ -57,6 +96,14 @@ class AudioTranscriptionProvider(Protocol):
         self, data: bytes, mime_type: str, filename: str
     ) -> TranscriptResult:
         """Transcribe one bounded audio source with timestamped segments."""
+
+
+def get_transcription_provider() -> AudioTranscriptionProvider:
+    from groundedchat.apps.chat.providers import fake_providers_enabled
+
+    if fake_providers_enabled():
+        return FakeAudioTranscriptionProvider()
+    return GeminiAudioTranscriptionProvider(api_key=settings.GEMINI_API_KEY)
 
 
 class FakeAudioTranscriptionProvider:
@@ -143,26 +190,12 @@ class GeminiAudioTranscriptionProvider:
         )
         content = getattr(response, "text", "") or ""
         try:
-            payload = json.loads(content)
-            segments = [
-                TranscriptSegment(
-                    max(0.0, float(item["start_seconds"])),
-                    max(0.0, float(item["end_seconds"])),
-                    " ".join(str(item["text"]).split()),
-                    str(item.get("speaker", "") or ""),
-                )
-                for item in payload.get("segments", [])
-                if float(item["end_seconds"]) > float(item["start_seconds"])
-                and str(item.get("text", "")).strip()
-            ]
-        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+            result = transcript_from_payload(json.loads(content))
+        except (KeyError, TypeError, ValueError) as error:
             raise ValueError("Gemini returned an invalid audio transcript.") from error
-        if not segments:
+        if not result.segments:
             raise ValueError("The audio contained no usable transcript segments.")
-        return TranscriptResult(
-            segments=segments,
-            language=str(payload.get("language", "") or ""),
-        )
+        return result
 
     def _get_client(self) -> genai.Client:
         if self._client is None:

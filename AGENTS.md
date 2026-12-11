@@ -34,7 +34,7 @@ technology in architecture or scope documents is not necessarily available.
 - HTMX, Alpine.js, and Tailwind CSS
 - SQLite for normal relational application data
 - local persistent Chroma for vectorized knowledge
-- LangChain as explicit RAG plumbing
+- LangChain text splitters as explicit chunking plumbing
 - Gemini Developer API through `google-genai`
 
 Node.js is frontend build tooling only. There is no Node backend or SPA.
@@ -43,7 +43,7 @@ Node.js is frontend build tooling only. There is no Node backend or SPA.
 
 - Gemini is the primary provider.
 - `gemini-3.5-flash-lite` is the development default.
-- `gemini-3.6-flash` is an explicit, conserved demo choice.
+- `gemini-4-hydrogen` is an explicit, conserved demo choice.
 - `gemini-embedding-2` at 768 dimensions is the index contract; changing it
   requires re-indexing.
 - Google Search is optional, explicit, and off for controlled RAG evaluation.

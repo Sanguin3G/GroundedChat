@@ -5,8 +5,52 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
-SUPPORTED_MODELS = ("gemini-3.5-flash-lite", "gemini-3.6-flash")
-SUPPORTED_THINKING_LEVELS = ("default", "minimal", "low", "medium", "high")
+from django.conf import settings
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    """One selectable Gemini model and the thinking levels it accepts."""
+
+    label: str
+    thinking_levels: tuple[str, ...]
+    note: str
+
+
+# Gemini 4 Hydrogen accepts low/medium/high/xhigh and rejects "minimal";
+# Flash-Lite keeps the Gemini 3 levels. "default" omits thinkingLevel entirely.
+GEMINI_MODELS: dict[str, ModelSpec] = {
+    "gemini-3.5-flash-lite": ModelSpec(
+        label="Gemini 3.5 Flash-Lite",
+        thinking_levels=("minimal", "low", "medium", "high"),
+        note="Cheapest development default.",
+    ),
+    "gemini-4-hydrogen": ModelSpec(
+        label="Gemini 4 Hydrogen",
+        thinking_levels=("low", "medium", "high", "xhigh"),
+        note="Faster, more factual demo model; conserve quota.",
+    ),
+}
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+THINKING_LEVEL_LABELS = {
+    "default": "Model default",
+    "minimal": "Minimal",
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "xhigh": "Extra high",
+}
+
+
+def thinking_levels_for(model: str) -> tuple[str, ...]:
+    """Thinking levels valid for one model, always starting with "default"."""
+    spec = GEMINI_MODELS.get(model)
+    return ("default", *(spec.thinking_levels if spec else ()))
+
+
+def fake_providers_enabled() -> bool:
+    """The single switch between Gemini and deterministic local providers."""
+    return bool(getattr(settings, "GROUNDEDCHAT_FAKE_PROVIDER", False))
 
 
 @dataclass(frozen=True)
@@ -37,6 +81,7 @@ class StructuredGenerationRequest:
     model: str
     schema: dict[str, object]
     system_instruction: str
+    max_output_tokens: int = 1024
 
 
 @dataclass(frozen=True)
@@ -95,3 +140,23 @@ class StructuredGenerationProvider(Protocol):
         self, request: StructuredGenerationRequest
     ) -> dict[str, object]:
         """Generate one small JSON response from a provider."""
+
+
+def get_generation_provider() -> GenerationProvider:
+    if fake_providers_enabled():
+        from .fake import BrowserFakeGenerationProvider
+
+        return BrowserFakeGenerationProvider()
+    from .gemini import GeminiGenerationProvider
+
+    return GeminiGenerationProvider(api_key=settings.GEMINI_API_KEY)
+
+
+def get_verification_provider() -> StructuredGenerationProvider:
+    if fake_providers_enabled():
+        from .fake import BrowserFakeVerifierProvider
+
+        return BrowserFakeVerifierProvider()
+    from .gemini import GeminiGenerationProvider
+
+    return GeminiGenerationProvider(api_key=settings.GEMINI_API_KEY)

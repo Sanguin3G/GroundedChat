@@ -1,3 +1,5 @@
+import Alpine from "alpinejs";
+
 export function initializeInteractions() {
   document.addEventListener("click", (event) => {
     const toggle = event.target.closest?.("[data-source-toggle]");
@@ -121,10 +123,21 @@ export function initializeInteractions() {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.target instanceof HTMLTextAreaElement && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    if (!(event.target instanceof HTMLTextAreaElement) || event.key !== "Enter") return;
+    if (event.isComposing || event.shiftKey || event.altKey) return;
+    // The composer sends on Enter; other textareas keep Enter for new lines.
+    if (event.target.id === "prompt" || event.ctrlKey || event.metaKey) {
       event.preventDefault();
       event.target.form?.requestSubmit();
     }
+  });
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-select-knowledge-base]");
+    const select = document.getElementById("knowledge-source");
+    if (!button || !select) return;
+    select.value = button.dataset.selectKnowledgeBase;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
   window.addEventListener("groundedchat:conversation-renamed", (event) => {
@@ -142,7 +155,7 @@ export function initializeInteractions() {
     const appShell = document.getElementById("app-shell");
     if (!appShell || !detail.conversationId) return;
     appShell.dataset.conversationId = String(detail.conversationId);
-    const shell = window.Alpine?.$data?.(appShell);
+    const shell = Alpine.$data(appShell);
     if (shell) shell.conversationId = String(detail.conversationId);
   });
 }

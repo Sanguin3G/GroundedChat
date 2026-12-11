@@ -1,0 +1,47 @@
+{
+  "language": "en",
+  "segments": [
+    {
+      "start_seconds": 0.0,
+      "end_seconds": 10.83,
+      "speaker": "Host",
+      "text": "Welcome to the Sam Di seller webinar on preparing for the year end shopping season, recorded on the fourteenth of November 2026."
+    },
+    {
+      "start_seconds": 11.43,
+      "end_seconds": 26.71,
+      "speaker": "Seller Success Lead",
+      "text": "Thank you. The most important change is temporary. From the first to the twentieth of December 2026, the default handling time is extended from two business days to three business days for ordinary and business sellers."
+    },
+    {
+      "start_seconds": 27.31,
+      "end_seconds": 37.01,
+      "speaker": "Seller Success Lead",
+      "text": "Official stores keep their contract handling times. After the twentieth of December, the normal two business day handling time applies again."
+    },
+    {
+      "start_seconds": 37.61,
+      "end_seconds": 48.63,
+      "speaker": "Seller Success Lead",
+      "text": "Return response times do not change during the season. You must still answer a return request within two business days, or it is escalated to Sam Di automatically."
+    },
+    {
+      "start_seconds": 49.23,
+      "end_seconds": 59.47,
+      "speaker": "Payments Specialist",
+      "text": "On payments, settlement still happens when the buyer confirms receipt or when the seven day protection period ends. We are not changing fee rates for the season."
+    },
+    {
+      "start_seconds": 60.07,
+      "end_seconds": 69.4,
+      "speaker": "Payments Specialist",
+      "text": "Please do not promise buyers cash refunds for cash on delivery orders. Approved refunds always go to the verified bank account or wallet."
+    },
+    {
+      "start_seconds": 70.0,
+      "end_seconds": 77.6,
+      "speaker": "Host",
+      "text": "Thank you. The written policy pages remain the authority if anything in this webinar is unclear."
+    }
+  ]
+}

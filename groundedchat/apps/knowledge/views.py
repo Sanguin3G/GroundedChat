@@ -10,6 +10,7 @@ from django.core.files.uploadedfile import UploadedFile
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
 from groundedchat.apps.chat.providers import ProviderError
@@ -22,8 +23,10 @@ from .services.indexing import (
     checksum_bytes,
     document_type_for_name,
     index_document,
+    index_document_in_background,
+    mark_starter_questions_stale,
 )
-from .services.transcription import read_transcript
+from .services.transcription import read_transcript, transcript_path
 from .services.vector_store import ChromaKnowledgeStore
 
 MAX_DOCUMENT_BYTES = 15 * 1024 * 1024
@@ -74,21 +77,7 @@ def lab(request: HttpRequest) -> HttpResponse:
     if request.method == "POST" and selected is not None:
         query = " ".join(request.POST.get("query", "").split())
         if query:
-            embedding_provider = vector_store = None
-            if getattr(settings, "GROUNDEDCHAT_FAKE_PROVIDER", False):
-                from .services.fake_runtime import (
-                    FakeBrowserVectorStore,
-                    FakeEmbeddingProvider,
-                )
-
-                embedding_provider = FakeEmbeddingProvider()
-                vector_store = FakeBrowserVectorStore()
-            comparison = compare_retrieval(
-                selected,
-                query,
-                embedding_provider=embedding_provider,
-                vector_store=vector_store,
-            )
+            comparison = compare_retrieval(selected, query)
     return render(
         request,
         "knowledge/lab.html",
@@ -138,18 +127,15 @@ def upload_document(request: HttpRequest, knowledge_base_id: int) -> HttpRespons
         document = _create_document(
             knowledge_base, uploaded, request.POST.get("title", "")
         )
-        index_document(document)
+        notice = _index(document)
     except (ValueError, IndexingError) as error:
         return _panel_response(
             request,
             error_message=str(error),
             open_knowledge_base_id=knowledge_base.pk,
         )
-    _mark_starter_questions_stale(knowledge_base)
     return _panel_response(
-        request,
-        notice=f"Indexed {document.title}.",
-        open_knowledge_base_id=knowledge_base.pk,
+        request, notice=notice, open_knowledge_base_id=knowledge_base.pk
     )
 
 
@@ -157,18 +143,27 @@ def upload_document(request: HttpRequest, knowledge_base_id: int) -> HttpRespons
 def reindex_document(request: HttpRequest, document_id: int) -> HttpResponse:
     document = get_object_or_404(KnowledgeDocument, pk=document_id)
     try:
-        index_document(document)
+        notice = _index(document)
     except IndexingError as error:
         return _panel_response(
             request,
             error_message=str(error),
             open_knowledge_base_id=document.knowledge_base_id,
         )
-    _mark_starter_questions_stale(document.knowledge_base)
     return _panel_response(
+        request, notice=notice, open_knowledge_base_id=document.knowledge_base_id
+    )
+
+
+def document_row(request: HttpRequest, document_id: int) -> HttpResponse:
+    """One document row; a processing row polls this until indexing ends."""
+    document = get_object_or_404(
+        KnowledgeDocument.objects.select_related("knowledge_base"), pk=document_id
+    )
+    return render(
         request,
-        notice=f"Reindexed {document.title}.",
-        open_knowledge_base_id=document.knowledge_base_id,
+        "knowledge/partials/document_row.html",
+        {"document": document, "knowledge_base": document.knowledge_base},
     )
 
 
@@ -179,7 +174,7 @@ def inspect_document(request: HttpRequest, document_id: int) -> HttpResponse:
     transcript = (
         read_transcript(document) if document.document_type == "audio" else None
     )
-    if request.headers.get("HX-Request") == "true":
+    if _is_htmx(request):
         return render(
             request,
             "knowledge/partials/document_inspector.html",
@@ -194,25 +189,26 @@ def inspect_document(request: HttpRequest, document_id: int) -> HttpResponse:
 
 @require_POST
 def delete_document(request: HttpRequest, document_id: int) -> HttpResponse:
-    document = get_object_or_404(KnowledgeDocument, pk=document_id)
+    document = get_object_or_404(
+        KnowledgeDocument.objects.select_related("knowledge_base"), pk=document_id
+    )
+    title, knowledge_base = document.title, document.knowledge_base
+    # Vectors go first: if that fails, nothing else has been touched. Files are
+    # removed only after the row is gone, so a database failure loses nothing.
     try:
-        ChromaKnowledgeStore().delete_document(document.knowledge_base, document.pk)
-        document.file.delete(save=False)
-        if document.transcript_path:
-            from django.conf import settings
-
-            transcript = settings.MEDIA_ROOT / document.transcript_path
-            if transcript.is_file():
-                transcript.unlink()
-        title = document.title
-        knowledge_base = document.knowledge_base
-        document.delete()
+        ChromaKnowledgeStore().delete_document(knowledge_base, document.pk)
     except Exception:
         return _panel_response(
             request,
-            error_message="Document cleanup failed; no silent deletion was performed.",
+            error_message="Document cleanup failed; nothing was deleted.",
+            open_knowledge_base_id=knowledge_base.pk,
         )
-    _mark_starter_questions_stale(knowledge_base)
+    stored_file, transcript_file = document.file, transcript_path(document)
+    document.delete()
+    stored_file.delete(save=False)
+    if transcript_file is not None and transcript_file.is_file():
+        transcript_file.unlink()
+    mark_starter_questions_stale(knowledge_base)
     return _panel_response(
         request,
         notice=f"Removed {title}.",
@@ -279,28 +275,23 @@ def _panel_response(
         "added_knowledge_base": added_knowledge_base,
         "open_knowledge_base_id": open_knowledge_base_id,
     }
-    if request.headers.get("HX-Request") == "true":
+    if _is_htmx(request):
         return render(
             request, "knowledge/partials/knowledge_panel_region.html", context
         )
     return redirect(reverse("chat:home"))
 
 
-def _mark_starter_questions_stale(knowledge_base: KnowledgeBase) -> None:
-    knowledge_base.generated_starter_questions = []
-    knowledge_base.starter_questions_generated_at = None
-    knowledge_base.save(
-        update_fields=(
-            "generated_starter_questions",
-            "starter_questions_generated_at",
-            "updated_at",
-        ),
-    )
+def _index(document: KnowledgeDocument) -> str:
+    """Index in the background when configured; return the panel notice."""
+    if settings.KNOWLEDGE_INDEX_IN_BACKGROUND:
+        index_document_in_background(document)
+        return f"Processing {document.title}…"
+    index_document(document)
+    return f"Indexed {document.title}."
 
 
 def _unique_slug(name: str) -> str:
-    from django.utils.text import slugify
-
     base = slugify(name) or "knowledge-base"
     slug = base
     index = 2
@@ -327,3 +318,7 @@ def _looks_like_audio(name: str, data: bytes, mime_type: str) -> bool:
     }:
         return len(data) >= 12 and data[4:8] == b"ftyp"
     return False
+
+
+def _is_htmx(request: HttpRequest) -> bool:
+    return request.headers.get("HX-Request") == "true"

@@ -4,8 +4,7 @@
   class="workbench-shell"
   data-conversation-id="{{ conversation.pk }}"
   x-data="chatShell({ conversationId: {{ conversation.pk }} })"
-  x-init="init()"
-  @keydown.escape.window="closeSettings()"
+  @keydown.escape.window="closeDrawers()"
   @groundedchat-before-request.window="captureRequest($event)"
   @groundedchat-after-settle.window="settleRequest($event)"
   @groundedchat-request-result.window="handleRequestResult($event)"
@@ -16,14 +15,7 @@
   <section id="conversation-region" class="conversation-panel" aria-label="Conversation workspace">
     {% include "chat/partials/conversation_header.html" %}
 
-    <div id="chat-alert-region" aria-live="assertive">
-      {% if error_message %}
-        <div class="alert alert--error" role="alert">
-          <span class="alert-mark">!</span>
-          <span>{{ error_message }}</span>
-        </div>
-      {% endif %}
-    </div>
+    {% include "chat/partials/chat_alert.html" %}
 
     <div class="conversation-stream">
       <div id="message-scroll" class="message-scroll" data-conversation-id="{{ conversation.pk }}" aria-label="Conversation messages" aria-live="off" x-ref="messageScroll" @scroll.passive="handleScroll()">
@@ -135,7 +127,7 @@
                             <p><span class="inline-status inline-status--muted">Retrieval</span> Skipped — {{ grounding.retrieval_skipped|cut:"_" }}</p>
                           {% else %}
                             <p><span class="inline-status inline-status--good">Knowledge</span> {{ grounding.knowledge_base }}</p>
-                            <p><span class="inline-status inline-status--muted">Mode</span> {{ grounding.mode|default:grounding.strategy|title }}</p>
+                            <p><span class="inline-status inline-status--muted">Mode</span> {{ grounding.mode|title }}</p>
                             <p><span class="inline-status {% if grounding.answer_status == 'insufficient' %}inline-status--warning{% else %}inline-status--good{% endif %}">Status</span> {{ grounding.answer_status|default:"insufficient"|title }}</p>
                             <p><span class="inline-status inline-status--muted">Retrieval</span> {{ grounding.candidate_count }} candidates · {{ grounding.retained_count }} retained</p>
                             <p><span class="inline-status inline-status--muted">Embedding</span> {{ grounding.embedding_model }} · {{ grounding.embedding_dimensions }}d</p>
@@ -202,28 +194,7 @@
           </article>
         {% endif %}
       {% empty %}
-        {% if selected_knowledge_base and exploration_effective %}
-          <div id="exploration-region">
-            {% include "knowledge/partials/exploration_questions.html" %}
-          </div>
-        {% else %}
-        <div class="empty-state">
-          <div class="empty-state__mark"><svg class="object-icon object-icon--large" aria-hidden="true"><use href="#icon-brand"></use></svg></div>
-          {% if selected_knowledge_base %}
-            <span class="eyebrow">Grounded workspace</span>
-            <h2>Ask the selected shelf.</h2>
-            <p>{{ selected_knowledge_base.name }} is active. Ask a question and GroundedChat will search only that knowledge base.</p>
-          {% else %}
-            <span class="eyebrow">Plain multimodal baseline</span>
-            <h2>Ask, attach, inspect.</h2>
-            <p>Send a question or attach a small image/PDF. GroundedChat keeps the response and its provider metadata visible without pretending that General Gemini is RAG.</p>
-          {% endif %}
-          <div class="example-prompts" aria-label="Example prompts">
-            <span>“Explain a concept in two paragraphs.”</span>
-            <span>“What do you notice in this image?”</span>
-          </div>
-        </div>
-        {% endif %}
+        {% include "chat/partials/empty_state.html" %}
       {% endfor %}
         </div>
         <div id="message-bottom" aria-hidden="true"></div>
@@ -263,11 +234,13 @@
         x-data="composerState({ conversationId: {{ conversation.pk }} })"
         @input="handleInput($event)"
          @submit="prepareSubmit($event)"
+         @htmx:before-request="startTimer()"
+         @htmx:after-request="stopTimer()"
       >
         {% csrf_token %}
         <label class="visually-hidden" for="prompt">Message</label>
         <textarea id="prompt" name="prompt" rows="3" maxlength="12000" placeholder="Ask GroundedChat…" aria-describedby="prompt-help" x-ref="prompt">{{ prompt_value }}</textarea>
-        <p class="visually-hidden" id="prompt-help">Write a message or attach one or more PNG, JPEG, WEBP, or PDF files up to 15 MB each.</p>
+        <p class="visually-hidden" id="prompt-help">Enter sends, Shift+Enter adds a new line. You can attach PNG, JPEG, WEBP, or PDF files up to 15 MB each.</p>
         <div class="composer-attachments" x-show="files.length" x-cloak aria-live="polite">
           <template x-for="file in files" :key="file.key">
             <span class="attachment-chip attachment-chip--pending">
@@ -313,19 +286,13 @@
               </div>
             </div>
             <input id="attachments" name="attachments" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple x-ref="attachments" @change="selectFiles($event)">
-             <span class="composer-hint">This turn only · reusable sources belong in Knowledge</span>
+            <span class="composer-hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</span>
           </div>
-          <div id="composer-settings" class="composer-submit-group run-context-summary" aria-live="polite">
-            <span class="run-context-summary__text" title="Change this in Run Settings">{{ model_label|cut:"Gemini " }} · {{ thinking_label|cut:"Model " }} · {{ source_label }}{% if selected_knowledge_base %} · {{ strategy_label }}{% if exploration_effective %} · Explore{% endif %}{% endif %}</span>
-            <button id="send-button" class="object-button object-button--send" type="submit">
-              <span>Send</span>
-              <svg class="utility-icon" aria-hidden="true"><use href="#icon-send"></use></svg>
-            </button>
-          </div>
+          {% include "chat/partials/composer_settings.html" %}
         </div>
-        <div id="generation-indicator" class="generation-indicator" role="status" aria-live="polite">Thinking…</div>
+        {% include "chat/partials/generation_indicator.html" %}
       </form>
-      <p id="composer-footnote" class="composer-footnote">{% if selected_knowledge_base %}Grounded {{ selected_knowledge_base.name }} · {{ strategy_label }} retrieval{% if exploration_effective %} · knowledge exploration on{% endif %}{% else %}Plain Gemini generation · no knowledge retrieval{% endif %} · Web off</p>
+      {% include "chat/partials/composer_footnote.html" %}
     </div>
   </section>
 
@@ -345,7 +312,7 @@
       hx-target="#settings-save-status"
       hx-swap="outerHTML"
       hx-select="#settings-save-status"
-      hx-select-oob="#settings-knowledge-controls:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML"
+      hx-select-oob="#thinking-level-control:outerHTML,#model-note:outerHTML,#settings-knowledge-controls:outerHTML,#settings-capabilities:outerHTML,#empty-state-region:outerHTML,#generation-indicator:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML"
         hx-trigger="change from:select, change from:input[type=checkbox]"
       hx-sync="this:queue last"
       data-chat-action="settings"
@@ -358,16 +325,9 @@
         <select id="settings-model" class="select-control" name="model">
           {% for value, label in supported_models %}<option value="{{ value }}"{% if conversation.model == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
-        <p class="field-note">Flash-Lite is the stock development choice. Flash is explicit and conserved.</p>
+        <p class="field-note" id="model-note">{{ model_note }}</p>
       </fieldset>
-      <fieldset class="settings-group">
-        <legend>Thinking</legend>
-        <label class="field-label" for="thinking-level">Thinking level</label>
-        <select id="thinking-level" class="select-control" name="thinking_level">
-          {% for value, label in thinking_choices %}<option value="{{ value }}"{% if conversation.thinking_level == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-        <p class="field-note">Only a provider-returned reasoning summary may appear in Process.</p>
-      </fieldset>
+      {% include "chat/partials/thinking_control.html" %}
       <fieldset class="settings-group">
         <legend>Knowledge</legend>
         <label class="field-label" for="knowledge-source">Knowledge source</label>
@@ -379,32 +339,9 @@
         </select>
         <p class="field-note">None disables query embedding and retrieval. One selected base is searched in isolation.</p>
       </fieldset>
-      <div id="settings-knowledge-controls">
-      {% if selected_knowledge_base %}
-      <fieldset class="settings-group">
-        <legend>Knowledge mode</legend>
-        <label class="field-label" for="rag-strategy">Mode</label>
-        <select id="rag-strategy" class="select-control" name="rag_strategy">
-          {% for value, label in rag_strategy_choices %}<option value="{{ value }}"{% if conversation.rag_strategy == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-        <p class="field-note">Balanced favors useful synthesis. Strict prefers strong evidence. Hybrid separates general context.</p>
-      </fieldset>
-      <fieldset class="settings-group exploration-setting">
-        <input type="hidden" name="exploration_enabled" value="">
-        <label class="checkbox-field" for="exploration-enabled">
-          <input id="exploration-enabled" type="checkbox" name="exploration_enabled" value="on"{% if exploration_effective %} checked{% endif %}{% if conversation.rag_strategy == 'strict' %} disabled{% endif %}>
-          <span><strong>Explore knowledge</strong><small data-exploration-hint>{% if conversation.rag_strategy == 'strict' %}Unavailable in Strict mode{% else %}Discover topics and suggested questions{% endif %}</small></span>
-        </label>
-      </fieldset>
-      {% else %}
-      <div class="settings-group general-mode-note">
-        <span class="inline-status inline-status--muted">General mode</span>
-        <p class="field-note">No knowledge base is being used. RAG mode and Explore are inactive.</p>
-      </div>
-      {% endif %}
-      </div>
+      {% include "chat/partials/knowledge_controls.html" %}
       <div class="settings-save-row">
-        <div id="settings-save-status" class="settings-save-status" role="status" aria-live="polite">{{ settings_status|default:"Saved" }}</div>
+        {% include "chat/partials/settings_save_status.html" %}
         <span class="settings-save-note">Changes save automatically</span>
       </div>
     </form>
@@ -419,18 +356,14 @@
       <p class="field-note">Dark is the intended stock GroundedChat look; light and system are local viewing choices.</p>
     </section>
 
-    <section class="settings-group status-group" aria-labelledby="capability-heading">
-      <div class="legend-row"><h3 id="capability-heading">Capabilities</h3><span class="setting-note">Local</span></div>
-      <div class="capability-row"><span class="status-dot {% if selected_knowledge_base %}status-dot--good{% else %}status-dot--muted{% endif %}"></span><span><strong>Knowledge</strong><small>{% if selected_knowledge_base %}{{ selected_knowledge_base.name }} · {{ strategy_label }}{% else %}None — General Gemini · grounding off{% endif %}</small></span></div>
-      <div class="capability-row"><span class="status-dot status-dot--muted"></span><span><strong>Google Search</strong><small>Off · controlled RAG baseline</small></span></div>
-      <div class="capability-row"><span class="status-dot status-dot--good"></span><span><strong>Process metadata</strong><small>Provider + grounding checks</small></span></div>
-    </section>
+    {% include "chat/partials/capabilities.html" %}
 
     <section class="settings-note-block">
       <span class="eyebrow">Grounding boundary</span>
       <p>Chat attachments are immediate Gemini context. Knowledge documents are extracted, embedded, and retrieved only from the selected base.</p>
     </section>
   </aside>
+  <button class="settings-drawer-backdrop" type="button" x-show="isPhone && sidebarOpen" x-cloak @click="sidebarOpen = false" aria-label="Close navigation"></button>
   <button class="settings-drawer-backdrop" type="button" x-show="isCompact && settingsOpen" x-cloak @click="closeSettings()" aria-label="Close Run Settings"></button>
   <div id="notification-region" class="notification-region" x-show="notification.message" x-cloak role="status" aria-live="polite">
     <span x-text="notification.message"></span>

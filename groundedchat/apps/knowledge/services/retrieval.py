@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from django.conf import settings
 
-from .embeddings import EmbeddingProvider, GeminiEmbeddingProvider
-from .vector_store import ChromaKnowledgeStore, VectorMatch
+from .embeddings import EmbeddingProvider, get_embedding_provider
+from .fake_runtime import cosine
+from .vector_store import ChromaKnowledgeStore, VectorMatch, get_search_store
 
 BALANCED_MODE = "balanced"
 STRICT_MODE = "strict"
@@ -60,6 +60,29 @@ class RetrievedEvidence:
             "metadata": safe_metadata,
         }
 
+    def as_prompt_evidence(self) -> dict[str, object]:
+        """The evidence fields the generation and verifier prompts read."""
+        meta = self.metadata
+        return {
+            "evidence_id": self.evidence_id,
+            "title": self.title,
+            "original_filename": self.original_filename,
+            "page_number": self.page_number,
+            "section_title": self.section_title,
+            "text": self.text,
+            "document_type": meta.get("document_type", ""),
+            "version": meta.get("version", ""),
+            "effective_date": meta.get("effective_date", ""),
+            "authority_rank": meta.get("authority_rank", 0),
+            "office_scope": meta.get("office_scope", ""),
+            "department_scope": meta.get("department_scope", ""),
+            "source_kind": meta.get("source_kind", ""),
+            "start_seconds": meta.get("start_seconds"),
+            "end_seconds": meta.get("end_seconds"),
+            "speaker": meta.get("speaker", ""),
+            "source_url": meta.get("source_url", ""),
+        }
+
 
 @dataclass(frozen=True)
 class RetrievalResult:
@@ -78,7 +101,6 @@ class RetrievalResult:
 
     @property
     def evidence_sufficient(self) -> bool:
-        """Compatibility name for older persisted/template consumers."""
         return bool(self.retained)
 
     def as_metadata(self, knowledge_base) -> dict[str, object]:
@@ -87,7 +109,6 @@ class RetrievalResult:
             "knowledge_base": knowledge_base.name,
             "knowledge_base_slug": knowledge_base.slug,
             "mode": self.mode,
-            "strategy": self.mode,
             "query": self.query,
             "candidate_count": self.candidate_count,
             "retained_count": len(self.retained),
@@ -116,8 +137,8 @@ def retrieve(
     if mode not in GROUNDING_MODES:
         raise ValueError(f"Unsupported grounding mode: {mode}")
 
-    embedder = embedding_provider or GeminiEmbeddingProvider()
-    store = vector_store or ChromaKnowledgeStore()
+    embedder = embedding_provider or get_embedding_provider()
+    store: ChromaKnowledgeStore = vector_store or get_search_store()
     candidate_k, retained_k, threshold = _mode_configuration(mode)
     query_embedding = embedder.embed_query(query)
     matches = store.search(knowledge_base, query_embedding, candidate_k)
@@ -148,21 +169,9 @@ def retrieve(
             "below_relevance_gate",
         )
 
-    retained = _mmr_select(candidates, retained_k, mode)
     retained = [
-        RetrievedEvidence(
-            evidence_id=f"E{index}",
-            chunk_id=item.chunk_id,
-            text=item.text,
-            title=item.title,
-            original_filename=item.original_filename,
-            page_number=item.page_number,
-            section_title=item.section_title,
-            distance=item.distance,
-            similarity=item.similarity,
-            metadata=item.metadata,
-        )
-        for index, item in enumerate(retained, start=1)
+        replace(item, evidence_id=f"E{index}")
+        for index, item in enumerate(_mmr_select(candidates, retained_k, mode), 1)
     ]
     return _result(
         query,
@@ -257,9 +266,12 @@ def _mmr_select(
 ) -> list[RetrievedEvidence]:
     selected: list[RetrievedEvidence] = []
     remaining = list(candidates)
+    best_similarity = max(candidate.similarity for candidate in candidates)
     while remaining and len(selected) < limit:
         if not selected:
-            chosen = max(remaining, key=lambda item: _rank_key(item, candidates, mode))
+            chosen = max(
+                remaining, key=lambda item: _rank_key(item, best_similarity, mode)
+            )
         else:
             chosen = max(
                 remaining,
@@ -273,26 +285,20 @@ def _mmr_select(
     return selected
 
 
-def _rank_key(item: RetrievedEvidence, candidates: list[RetrievedEvidence], mode: str):
+# A candidate within this similarity of the best one counts as "close": only
+# then may authority rank and overview documents reorder the first pick.
+CLOSE_SIMILARITY = 0.08
+
+
+def _rank_key(item: RetrievedEvidence, best_similarity: float, mode: str):
+    close = best_similarity - item.similarity <= CLOSE_SIMILARITY
     authority = int(item.metadata.get("authority_rank", 0) or 0)
     effective = str(item.metadata.get("effective_date", ""))
-    best_similarity = max(candidate.similarity for candidate in candidates)
-    authority_tie_break = authority if best_similarity - item.similarity <= 0.08 else 0
-    overview_bonus = 0.0
-    if mode in {BALANCED_MODE, HYBRID_MODE} and item.is_overview:
-        if best_similarity - item.similarity <= 0.08:
-            overview_bonus = 0.03
-    return (authority_tie_break, effective, item.similarity + overview_bonus)
+    overview_bonus = 0.03 if close and mode != STRICT_MODE and item.is_overview else 0.0
+    return (authority if close else 0, effective, item.similarity + overview_bonus)
 
 
 def _cosine(left: RetrievedEvidence, right: RetrievedEvidence) -> float:
-    a = left.metadata.get("_embedding", [])
-    b = right.metadata.get("_embedding", [])
-    if not a or not b:
-        return 0.0
-    numerator = sum(x * y for x, y in zip(a, b, strict=False))
-    left_norm = math.sqrt(sum(x * x for x in a))
-    right_norm = math.sqrt(sum(y * y for y in b))
-    if not left_norm or not right_norm:
-        return 0.0
-    return numerator / (left_norm * right_norm)
+    return cosine(
+        left.metadata.get("_embedding", []), right.metadata.get("_embedding", [])
+    )

@@ -98,6 +98,8 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "data" / "db.sqlite3",
+        # Background indexing writes from a second thread; wait, don't fail.
+        "OPTIONS": {"timeout": 20},
     }
 }
 
@@ -143,7 +145,7 @@ GEMINI_DEFAULT_MODEL = os.getenv(
     "GEMINI_DEFAULT_MODEL",
     "gemini-3.5-flash-lite",
 )
-GEMINI_DEMO_MODEL = os.getenv("GEMINI_DEMO_MODEL", "gemini-3.6-flash")
+GEMINI_DEMO_MODEL = os.getenv("GEMINI_DEMO_MODEL", "gemini-4-hydrogen")
 GEMINI_EMBEDDING_MODEL = os.getenv(
     "GEMINI_EMBEDDING_MODEL",
     "gemini-embedding-2",
@@ -174,6 +176,9 @@ GOOGLE_SEARCH_GROUNDING_ENABLED = _env_bool(
     False,
 )
 GROUNDEDCHAT_FAKE_PROVIDER = _env_bool("GROUNDEDCHAT_FAKE_PROVIDER", False)
+# Uploads/reindexing return at once and index in a daemon thread; the Knowledge
+# panel polls processing rows. Tests turn this off to stay synchronous.
+KNOWLEDGE_INDEX_IN_BACKGROUND = _env_bool("KNOWLEDGE_INDEX_IN_BACKGROUND", True)
 CHROMA_PERSIST_DIRECTORY = _configured_path(
     os.getenv("CHROMA_PERSIST_DIRECTORY"),
     BASE_DIR / "data" / "chroma",

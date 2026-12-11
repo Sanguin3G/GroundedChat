@@ -13,3 +13,19 @@ The 14-day annual leave rule in the specific Leave & Attendance Policy remains t
 ## Remote work
 
 Employees may work remotely from a declared Vietnam address. Any cross-border work requires a separate written assignment and is not approved by this addendum.
+
+## Home office reimbursement
+
+The home office equipment reimbursement described in the Hybrid & Remote Work
+Policy remains capped at 3,000,000 VND and is available once per employee.
+
+## Learning allowance
+
+The learning allowance remains 6,000,000 VND per calendar year for 2026.
+Proposals to change the allowance discussed at town halls do not take effect
+until Benefits publishes an updated guide or a further addendum.
+
+## Corporate card reconciliation
+
+Corporate card transactions follow the same 30-calendar-day deadline as
+reimbursed expenses. There is no separate 45-day card reconciliation period.

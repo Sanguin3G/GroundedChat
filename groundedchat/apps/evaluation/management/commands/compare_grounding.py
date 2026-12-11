@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from groundedchat.apps.evaluation.services import render_comparison
+from groundedchat.apps.evaluation.report import render_comparison
 
 
 class Command(BaseCommand):

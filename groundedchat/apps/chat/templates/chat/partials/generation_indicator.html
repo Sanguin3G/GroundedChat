@@ -1,0 +1,5 @@
+{# The steps this turn will actually run, plus real elapsed time; no fake progress. #}
+<div id="generation-indicator" class="generation-indicator" role="status" aria-live="polite">
+  <span class="generation-indicator__steps">{% if selected_knowledge_base %}Searching {{ selected_knowledge_base.name }} → answering with {{ model_label }} → checking citations and claims{% else %}Answering with {{ model_label }}{% endif %}</span>
+  <span class="generation-indicator__elapsed" x-show="elapsed > 0" x-text="`${elapsed}s`"></span>
+</div>

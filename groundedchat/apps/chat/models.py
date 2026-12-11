@@ -5,18 +5,12 @@ from __future__ import annotations
 from django.conf import settings
 from django.db import models
 
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
-SUPPORTED_MODEL_CHOICES = (
-    ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
-    ("gemini-3.6-flash", "Gemini 3.6 Flash"),
+from .providers import DEFAULT_MODEL, GEMINI_MODELS, THINKING_LEVEL_LABELS
+
+SUPPORTED_MODEL_CHOICES = tuple(
+    (model_id, spec.label) for model_id, spec in GEMINI_MODELS.items()
 )
-THINKING_LEVEL_CHOICES = (
-    ("default", "Model default"),
-    ("minimal", "Minimal"),
-    ("low", "Low"),
-    ("medium", "Medium"),
-    ("high", "High"),
-)
+THINKING_LEVEL_CHOICES = tuple(THINKING_LEVEL_LABELS.items())
 RAG_STRATEGY_CHOICES = (
     ("balanced", "Balanced"),
     ("strict", "Strict"),
@@ -27,8 +21,7 @@ RAG_STRATEGY_CHOICES = (
 def default_generation_model() -> str:
     """Return the configured default when it is one of the supported models."""
     configured = getattr(settings, "GEMINI_DEFAULT_MODEL", DEFAULT_MODEL)
-    supported = {value for value, _label in SUPPORTED_MODEL_CHOICES}
-    return configured if configured in supported else DEFAULT_MODEL
+    return configured if configured in GEMINI_MODELS else DEFAULT_MODEL
 
 
 def attachment_upload_to(_instance: "MessageAttachment", filename: str) -> str:

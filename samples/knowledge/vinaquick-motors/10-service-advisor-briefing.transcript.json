@@ -1,0 +1,41 @@
+{
+  "language": "en",
+  "segments": [
+    {
+      "start_seconds": 0.0,
+      "end_seconds": 10.93,
+      "speaker": "Workshop Manager",
+      "text": "Good morning everyone. This is the service advisor briefing for March 2026, about the warranty and service addendum that took effect on the fifth of March."
+    },
+    {
+      "start_seconds": 11.53,
+      "end_seconds": 26.65,
+      "speaker": "Workshop Manager",
+      "text": "Customers keep asking whether the VQ Grand battery warranty was extended to eight years. It was not. The VQ Grand battery limit stays at seven years or one hundred forty thousand kilometers, whichever comes first."
+    },
+    {
+      "start_seconds": 27.25,
+      "end_seconds": 36.27,
+      "speaker": "Workshop Manager",
+      "text": "The VQ City and the VQ Aero keep eight years or one hundred sixty thousand kilometers. The addendum did not change those limits."
+    },
+    {
+      "start_seconds": 36.87,
+      "end_seconds": 51.52,
+      "speaker": "Warranty Coordinator",
+      "text": "One more point. Service records from any authorized VinaQuick center are valid, even if the owner switched centers between visits. Please do not reject a claim just because the last service was done elsewhere in the network."
+    },
+    {
+      "start_seconds": 52.12,
+      "end_seconds": 60.01,
+      "speaker": "Warranty Coordinator",
+      "text": "And remember, scheduled inspections and tire rotations are maintenance. Do not book them as warranty repairs."
+    },
+    {
+      "start_seconds": 60.61,
+      "end_seconds": 66.69,
+      "speaker": "Workshop Manager",
+      "text": "Thank you. The written addendum is the reference if a customer disputes anything said today."
+    }
+  ]
+}

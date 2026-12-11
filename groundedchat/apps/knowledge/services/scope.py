@@ -25,20 +25,21 @@ def _aliases(base) -> set[str]:
     name = _normalize(getattr(base, "name", ""))
     slug = _normalize(getattr(base, "slug", ""))
     common = {"vietnam", "motors", "company", "limited", "ltd", "official"}
-    words = [
-        word
-        for word in re.findall(r"[a-z0-9]+", name)
-        if len(word) >= 4 and word not in common
-    ]
+    distinctive = [word for word in name.split() if word not in common]
     aliases = {slug} if slug else set()
-    aliases.update(words)
-    if len(words) >= 2:
-        aliases.add(" ".join(words))
+    # Long single words are distinctive on their own ("macrosoft"); short ones
+    # only count together ("sam di"), so "di" alone never matches.
+    aliases.update(word for word in distinctive if len(word) >= 4)
+    if len(distinctive) >= 2:
+        aliases.add(" ".join(distinctive))
     return aliases
 
 
 def _normalize(value: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", value or "")
+    # NFKD does not decompose Vietnamese đ/Đ, so map it before stripping marks.
+    decomposed = unicodedata.normalize(
+        "NFKD", (value or "").replace("đ", "d").replace("Đ", "D")
+    )
     ascii_value = "".join(
         char for char in decomposed if not unicodedata.combining(char)
     )

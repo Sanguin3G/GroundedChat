@@ -60,7 +60,7 @@ class GeminiGenerationProvider:
 
     def generate(self, request: GenerationRequest) -> GenerationResult:
         if not self.api_key and self._client is None:
-            raise ProviderConfigurationError
+            raise ProviderConfigurationError()
 
         started = time.perf_counter()
         try:
@@ -95,7 +95,7 @@ class GeminiGenerationProvider:
     ) -> dict[str, object]:
         """Run one bounded JSON request for non-chat product assistance."""
         if not self.api_key and self._client is None:
-            raise ProviderConfigurationError
+            raise ProviderConfigurationError()
         try:
             response = self._get_client().models.generate_content(
                 model=request.model,
@@ -104,7 +104,7 @@ class GeminiGenerationProvider:
                     systemInstruction=request.system_instruction,
                     responseMimeType="application/json",
                     responseSchema=request.schema,
-                    maxOutputTokens=512,
+                    maxOutputTokens=request.max_output_tokens,
                 ),
             )
         except Exception as error:
@@ -269,7 +269,7 @@ class GeminiGenerationProvider:
 
     def _classify_error(self, error: Exception) -> ProviderError:
         message = " ".join(str(error).split())
-        status = getattr(error, "status_code", None) or getattr(error, "code", None)
+        status = getattr(error, "code", None) or getattr(error, "status_code", None)
         rate_limited = (
             status == 429
             or "429" in message
@@ -278,7 +278,7 @@ class GeminiGenerationProvider:
             or "QUOTA" in message.upper()
         )
         if rate_limited:
-            return ProviderRateLimitError
+            return ProviderRateLimitError()
         return ProviderError(
             "Gemini request failed. Check the provider status and retry."
         )
@@ -286,7 +286,7 @@ class GeminiGenerationProvider:
 
 def _grounded_prompt(question: str, grounding: dict[str, object]) -> str:
     evidence = grounding.get("evidence", [])
-    mode = grounding.get("mode", grounding.get("strategy", "balanced"))
+    mode = grounding.get("mode", "balanced")
     allow_general_context = bool(grounding.get("allow_general_context"))
     lines = [
         f"Selected knowledge base: {grounding.get('knowledge_base', 'selected base')}",
@@ -310,9 +310,9 @@ def _grounded_prompt(question: str, grounding: dict[str, object]) -> str:
         ),
         "",
         f"Question:\n{question}",
-        "",
-        "Evidence:",
     ]
+    # Repair context must precede the evidence block so that "Evidence:" heads
+    # only evidence items.
     repair = grounding.get("repair")
     if isinstance(repair, dict):
         lines.extend(
@@ -325,6 +325,7 @@ def _grounded_prompt(question: str, grounding: dict[str, object]) -> str:
                 "Return only the repaired grounded JSON object; do not mention the repair process.",
             ]
         )
+    lines.extend(["", "Evidence:"])
     for item in evidence if isinstance(evidence, list) else []:
         if not isinstance(item, dict):
             continue

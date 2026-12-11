@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import gc
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import django
@@ -12,19 +14,13 @@ from django.core import management
 from django.core.files.base import ContentFile
 
 
-def main() -> int:
+def check(runtime: Path) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
     django.setup()
     from django.conf import settings
     from django.db import connection
 
-    runtime = (
-        Path(__file__).resolve().parents[1] / "data" / "clean-runtime-check"
-    ).resolve()
-    if runtime.exists():
-        shutil.rmtree(runtime)
-    runtime.mkdir(parents=True)
     settings.DATABASES["default"]["NAME"] = str(runtime / "db.sqlite3")
     settings.MEDIA_ROOT = runtime / "media"
     settings.TRANSCRIPT_ROOT = settings.MEDIA_ROOT / "transcripts"
@@ -117,6 +113,21 @@ def main() -> int:
     )
     print(f"audio_deleted={not KnowledgeDocument.objects.filter(pk=audio.pk).exists()}")
     return 0
+
+
+def main() -> int:
+    runtime = Path(tempfile.mkdtemp(prefix="groundedchat-clean-runtime-"))
+    try:
+        return check(runtime)
+    finally:
+        from chromadb.api.client import SharedSystemClient
+        from django.db import connection
+
+        connection.close()
+        SharedSystemClient.clear_system_cache()  # releases Chroma's file handles
+        gc.collect()
+        shutil.rmtree(runtime, ignore_errors=True)
+        print(f"runtime_removed={not runtime.exists()}")
 
 
 if __name__ == "__main__":

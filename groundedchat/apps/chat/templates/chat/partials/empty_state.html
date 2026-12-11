@@ -1,0 +1,32 @@
+<div id="empty-state-region">
+  {% if selected_knowledge_base and exploration_effective %}
+    <div id="exploration-region">
+      {% include "knowledge/partials/exploration_questions.html" %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state__mark"><svg class="object-icon object-icon--large" aria-hidden="true"><use href="#icon-brand"></use></svg></div>
+      {% if selected_knowledge_base %}
+        <span class="eyebrow">Grounded · {{ strategy_label }}</span>
+        <h2>Ask {{ selected_knowledge_base.name }}.</h2>
+        <p>Answers come only from this knowledge base and cite their sources. If the documents don't cover a question, GroundedChat says so instead of guessing.</p>
+        <div class="example-prompts" aria-label="Example prompts">
+          {% for question in selected_knowledge_base.sample_questions|default:selected_knowledge_base.generated_starter_questions|slice:":3" %}
+            <button type="button" class="example-prompt" data-explore-question="{{ question }}">{{ question }}</button>
+          {% endfor %}
+        </div>
+      {% else %}
+        <span class="eyebrow">Start here</span>
+        <h2>Ask with sources.</h2>
+        <p>Pick a knowledge base to get answers that cite the exact document, page, or audio timestamp — or chat with General Gemini and attach an image or PDF.</p>
+        {% if knowledge_bases %}
+          <div class="example-prompts" aria-label="Choose a knowledge base">
+            {% for knowledge_base in knowledge_bases|slice:":4" %}
+              <button type="button" class="example-prompt" data-select-knowledge-base="{{ knowledge_base.pk }}">Use {{ knowledge_base.name }}</button>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% endif %}
+</div>

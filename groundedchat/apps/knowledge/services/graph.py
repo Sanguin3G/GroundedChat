@@ -7,6 +7,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from django.conf import settings
 from django.db import transaction
 
 from groundedchat.apps.chat.providers import StructuredGenerationRequest
@@ -103,6 +104,40 @@ class FakeGraphExtractionProvider:
         return GraphExtraction(_unique_nodes(nodes), _unique_edges(edges))
 
 
+# Gemini rejects OBJECT schemas without properties, so both item shapes are
+# spelled out. Free-form node properties are not requested.
+GRAPH_SCHEMA: dict[str, object] = {
+    "type": "OBJECT",
+    "properties": {
+        "nodes": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "key": {"type": "STRING"},
+                    "label": {"type": "STRING"},
+                    "node_type": {"type": "STRING"},
+                },
+                "required": ["key", "label", "node_type"],
+            },
+        },
+        "edges": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "source_key": {"type": "STRING"},
+                    "target_key": {"type": "STRING"},
+                    "relation_type": {"type": "STRING"},
+                },
+                "required": ["source_key", "target_key", "relation_type"],
+            },
+        },
+    },
+    "required": ["nodes", "edges"],
+}
+
+
 class GeminiGraphExtractionProvider:
     """Adapter through the existing structured Gemini seam."""
 
@@ -110,7 +145,7 @@ class GeminiGraphExtractionProvider:
         if provider is None:
             from groundedchat.apps.chat.providers.gemini import GeminiGenerationProvider
 
-            provider = GeminiGenerationProvider()
+            provider = GeminiGenerationProvider(api_key=settings.GEMINI_API_KEY)
         self.provider = provider
 
     def extract(
@@ -125,16 +160,10 @@ class GeminiGraphExtractionProvider:
                     "Every relationship must cite the supplied evidence ID.\n\n"
                     f"Evidence:\n{text}"
                 ),
-                model="gemini-3.5-flash-lite",
+                model=settings.GEMINI_DEFAULT_MODEL,
                 system_instruction="Return compact JSON only; omit uncertain relationships.",
-                schema={
-                    "type": "OBJECT",
-                    "properties": {
-                        "nodes": {"type": "ARRAY", "items": {"type": "OBJECT"}},
-                        "edges": {"type": "ARRAY", "items": {"type": "OBJECT"}},
-                    },
-                    "required": ["nodes", "edges"],
-                },
+                schema=GRAPH_SCHEMA,
+                max_output_tokens=2048,
             )
         )
         nodes = [

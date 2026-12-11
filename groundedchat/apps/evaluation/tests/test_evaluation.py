@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from groundedchat.apps.evaluation.services import (
+from groundedchat.apps.evaluation.runner import (
     load_cases,
     run_evaluation,
 )

@@ -1,4 +1,8 @@
-"""Conversation generation workflow and conservative attachment validation."""
+"""Conversation generation workflow and conservative attachment validation.
+
+The grounded flow stays visible as small steps:
+retrieve -> ground -> generate -> check citations -> verify/repair -> persist.
+"""
 
 from __future__ import annotations
 
@@ -10,8 +14,10 @@ from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 
 from groundedchat.apps.knowledge.models import KnowledgeBase
+from groundedchat.apps.knowledge.services.embeddings import EmbeddingError
 from groundedchat.apps.knowledge.services.retrieval import RetrievalResult, retrieve
 from groundedchat.apps.knowledge.services.scope import explicitly_named_other_base
+from groundedchat.apps.knowledge.services.vector_store import VectorIndexContractError
 
 from ..models import Conversation, Message, MessageAttachment
 from ..providers import (
@@ -20,13 +26,10 @@ from ..providers import (
     GenerationRequest,
     MessageInput,
     ProviderError,
-)
-from ..providers.gemini import GeminiGenerationProvider
-from .verification import (
-    VerificationFormatError,
+    get_generation_provider,
     get_verification_provider,
-    verify_claims,
 )
+from .verification import VerificationFormatError, verify_claims
 
 SUPPORTED_ATTACHMENTS = {
     "image/png": {".png"},
@@ -35,6 +38,7 @@ SUPPORTED_ATTACHMENTS = {
     "application/pdf": {".pdf"},
 }
 MAX_ATTACHMENT_BYTES = settings.CHAT_MAX_ATTACHMENT_BYTES
+ATTACHMENT_ONLY_PROMPT = "Please analyze the attached file."
 
 
 class AttachmentValidationError(ValueError):
@@ -60,15 +64,6 @@ SOCIAL_RESPONSES = {
     "bye": "Goodbye.",
     "goodbye": "Goodbye.",
 }
-
-
-def get_generation_provider() -> GenerationProvider:
-    """Construct the only Day 1 provider at the external integration boundary."""
-    if getattr(settings, "GROUNDEDCHAT_FAKE_PROVIDER", False):
-        from ..providers.fake import BrowserFakeGenerationProvider
-
-        return BrowserFakeGenerationProvider()
-    return GeminiGenerationProvider(api_key=settings.GEMINI_API_KEY)
 
 
 def validate_attachment(uploaded_file: UploadedFile) -> None:
@@ -115,7 +110,11 @@ def send_message(
     vector_store=None,
     verifier_provider=None,
 ) -> Message:
-    """Persist a user turn, call Gemini, and persist a successful assistant turn."""
+    """Persist a user turn, generate, and persist the assistant turn.
+
+    Provider failures are persisted as an assistant error turn so the user turn
+    is never left unanswered and "Try again" can regenerate it in place.
+    """
     clean_prompt = " ".join(prompt.split())
     if not clean_prompt and not uploaded_files:
         raise EmptyPromptError("Write a message or attach a file before sending.")
@@ -124,13 +123,11 @@ def send_message(
         validate_attachment(uploaded_file)
 
     is_first_message = not conversation.messages.filter(role="user").exists()
-    user_content = clean_prompt or "Please analyze the attached file."
     user_message = Message.objects.create(
         conversation=conversation,
         role="user",
-        content=user_content,
+        content=clean_prompt or ATTACHMENT_ONLY_PROMPT,
     )
-
     for uploaded_file in uploaded_files:
         MessageAttachment.objects.create(
             message=user_message,
@@ -164,20 +161,19 @@ def retry_message(
     verifier_provider=None,
 ) -> Message:
     """Regenerate one answer in place, preserving the existing user turn."""
+    if assistant_message.role != "assistant":
+        raise ValueError("Only an assistant answer can be tried again.")
     ordered_messages = list(conversation.messages.order_by("created_at", "id"))
-    try:
-        assistant_index = next(
+    assistant_index = next(
+        (
             index
             for index, message in enumerate(ordered_messages)
             if message.pk == assistant_message.pk
-        )
-    except StopIteration as error:
-        raise ValueError(
-            "That answer is no longer part of this conversation."
-        ) from error
-
-    if assistant_message.role != "assistant":
-        raise ValueError("Only an assistant answer can be tried again.")
+        ),
+        None,
+    )
+    if assistant_index is None:
+        raise ValueError("That answer is no longer part of this conversation.")
 
     history = ordered_messages[:assistant_index]
     user_message = next(
@@ -187,17 +183,14 @@ def retry_message(
     if user_message is None:
         raise ValueError("There is no user message to retry.")
 
-    has_only_attachment_prompt = (
-        user_message.content == "Please analyze the attached file."
+    attachment_only = (
+        user_message.content == ATTACHMENT_ONLY_PROMPT
         and user_message.attachments.exists()
-    )
-    clean_prompt = (
-        "" if has_only_attachment_prompt else " ".join(user_message.content.split())
     )
     return _generate_assistant_message(
         conversation,
         user_message,
-        clean_prompt=clean_prompt,
+        clean_prompt="" if attachment_only else " ".join(user_message.content.split()),
         history=history,
         existing_assistant=assistant_message,
         provider=provider,
@@ -220,15 +213,8 @@ def _generate_assistant_message(
     verifier_provider=None,
 ) -> Message:
     """Generate from a persisted user turn, optionally replacing an answer."""
-    source_messages = history
-    if source_messages is None:
-        source_messages = conversation.messages.order_by("created_at", "id")
-    messages = [
-        MessageInput(role=message.role, content=message.content)
-        for message in source_messages
-        if message.generation_metadata.get("status") != "error"
-    ]
-    user_content = user_message.content
+    if history is None:
+        history = list(conversation.messages.order_by("created_at", "id"))
     attachments = [
         AttachmentInput(
             name=attachment.original_name,
@@ -240,200 +226,266 @@ def _generate_assistant_message(
     inputs = ["text"] if clean_prompt else []
     inputs.extend(f"{item.name} · {item.mime_type}" for item in attachments)
 
+    def persist(content: str, metadata: dict[str, object]) -> Message:
+        return _persist_assistant_message(
+            conversation, existing_assistant, content, metadata
+        )
+
+    local_reply = _local_reply(conversation, clean_prompt, inputs)
+    if local_reply is not None:
+        return persist(*local_reply)
+
+    try:
+        retrieval_result = None
+        if conversation.knowledge_base_id:
+            retrieval_result = retrieve(
+                conversation.knowledge_base,
+                clean_prompt or user_message.content,
+                conversation.rag_strategy,
+                embedding_provider=retrieval_provider,
+                vector_store=vector_store,
+            )
+        request = GenerationRequest(
+            messages=_history_inputs(history),
+            model=conversation.model,
+            thinking_level=conversation.thinking_level,
+            attachments=attachments,
+            grounding=(
+                grounding_payload(
+                    conversation.knowledge_base,
+                    conversation.rag_strategy,
+                    retrieval_result,
+                    exploration_enabled=conversation.exploration_enabled,
+                )
+                if retrieval_result
+                else None
+            ),
+        )
+        content, metadata = answer_request(
+            request,
+            inputs=inputs,
+            knowledge_base=conversation.knowledge_base,
+            mode=conversation.rag_strategy,
+            retrieval_result=retrieval_result,
+            generation_provider=provider or get_generation_provider(),
+            verifier_provider=verifier_provider,
+        )
+    except ProviderError as error:
+        return persist(error.user_message, _error_metadata(conversation, inputs, error))
+    except (EmbeddingError, VectorIndexContractError) as error:
+        return persist(str(error), _error_metadata(conversation, inputs, error))
+    return persist(content, metadata)
+
+
+def grounding_payload(
+    knowledge_base,
+    mode: str,
+    retrieval_result: RetrievalResult,
+    *,
+    exploration_enabled: bool = False,
+) -> dict[str, object]:
+    """The evidence and instructions handed to the generation prompt."""
+    return {
+        "knowledge_base": knowledge_base.name,
+        "mode": mode,
+        "allow_general_context": mode == "hybrid",
+        "exploration_enabled": exploration_enabled,
+        "evidence": [item.as_prompt_evidence() for item in retrieval_result.retained],
+    }
+
+
+def answer_request(
+    request: GenerationRequest,
+    *,
+    inputs: list[str],
+    knowledge_base,
+    mode: str,
+    retrieval_result: RetrievalResult | None,
+    generation_provider: GenerationProvider,
+    verifier_provider=None,
+    verify: bool = True,
+) -> tuple[str, dict[str, object]]:
+    """Run generate -> cite -> verify for one request; shared with evaluation."""
+    if retrieval_result is None:
+        result = generation_provider.generate(request)
+        return result.content, result.metadata(inputs)
+
+    if not retrieval_result.retained and mode != "hybrid":
+        metadata = _local_metadata(request, inputs, status="abstained", provider="none")
+        metadata["grounding"] = retrieval_result.as_metadata(knowledge_base)
+        return _abstain(metadata)
+
+    result = generation_provider.generate(request)
+    metadata = result.metadata(inputs)
+    grounding = retrieval_result.as_metadata(knowledge_base)
+    metadata["grounding"] = grounding
+    fields = _grounded_result_fields(
+        result.grounding or {}, {item.evidence_id for item in retrieval_result.retained}
+    )
+    answer_status, citations, general_context, questions, invalid = fields
+    grounding.update(
+        citations=citations,
+        answer_status=answer_status,
+        general_context_markdown=general_context,
+        explore_questions=questions,
+    )
+    metadata["answer_status"] = answer_status
+
+    if invalid or (answer_status != "insufficient" and not citations):
+        grounding["citation_validation_failed"] = True
+        if invalid:
+            grounding["invalid_citations"] = invalid
+        return _abstain(metadata)
+    if answer_status == "insufficient" or not result.content:
+        return result.content or ABSTENTION_TEXT, metadata
+    if not verify:
+        return result.content, metadata
+
+    content, metadata, _status = _verify_and_repair(
+        content=result.content,
+        answer_status=answer_status,
+        request=request,
+        result_metadata=metadata,
+        retrieval_result=retrieval_result,
+        conversation=_ModeContext(knowledge_base, mode),
+        verifier_provider=verifier_provider,
+        generation_provider=generation_provider,
+    )
+    return content, metadata
+
+
+class _ModeContext:
+    """The two conversation attributes the verifier step needs."""
+
+    def __init__(self, knowledge_base, rag_strategy: str) -> None:
+        self.knowledge_base = knowledge_base
+        self.rag_strategy = rag_strategy
+
+
+def _local_reply(
+    conversation: Conversation, clean_prompt: str, inputs: list[str]
+) -> tuple[str, dict[str, object]] | None:
+    """Answer greetings and wrong-knowledge-base questions without a model call."""
+    knowledge_base = conversation.knowledge_base
+    grounding_base = {
+        "knowledge_base": knowledge_base.name if knowledge_base else None,
+        "mode": conversation.rag_strategy,
+    }
+
     social_response = _social_response(clean_prompt)
     if social_response:
-        result_metadata = _base_inputs_metadata(inputs, conversation, None)
-        result_metadata.update(
-            {
-                "status": "success",
-                "provider": "local",
-                "model": conversation.model,
-                "thinking_level": conversation.thinking_level,
-                "latency_ms": 0,
-                "turn_type": "conversational",
-                "retrieval_skipped": "conversational_turn",
-            }
+        metadata = _conversation_metadata(conversation, inputs, status="success")
+        metadata.update(
+            turn_type="conversational", retrieval_skipped="conversational_turn"
         )
-        if conversation.knowledge_base_id:
-            result_metadata["grounding"] = {
-                "knowledge_base": conversation.knowledge_base.name,
-                "mode": conversation.rag_strategy,
-                "strategy": conversation.rag_strategy,
+        if knowledge_base:
+            metadata["grounding"] = {
+                **grounding_base,
                 "retrieval_skipped": "conversational_turn",
                 "generation_skipped": False,
             }
-        return _persist_assistant_message(
-            conversation,
-            existing_assistant,
-            social_response,
-            result_metadata,
-        )
+        return social_response, metadata
 
-    if conversation.knowledge_base_id:
-        referenced_base = explicitly_named_other_base(
-            clean_prompt,
-            conversation.knowledge_base,
-            KnowledgeBase.objects.only("pk", "name", "slug"),
-        )
-        if referenced_base is not None:
-            content = (
-                f"This question appears to concern **{referenced_base.name}**, while "
-                f"**{conversation.knowledge_base.name}** is currently selected. "
-                "Select the intended knowledge base in Run Settings; I did not "
-                "search another knowledge base."
-            )
-            result_metadata = _base_inputs_metadata(inputs, conversation, None)
-            result_metadata.update(
-                {
-                    "status": "abstained",
-                    "answer_status": "insufficient",
-                    "provider": "local",
-                    "model": conversation.model,
-                    "thinking_level": conversation.thinking_level,
-                    "latency_ms": 0,
-                    "turn_type": "scope_boundary",
-                    "grounding": {
-                        "knowledge_base": conversation.knowledge_base.name,
-                        "mode": conversation.rag_strategy,
-                        "strategy": conversation.rag_strategy,
-                        "answer_status": "insufficient",
-                        "scope_mismatch": referenced_base.name,
-                        "generation_skipped": True,
-                        "retrieval_skipped": "explicit_other_knowledge_base",
-                    },
-                }
-            )
-            return _persist_assistant_message(
-                conversation,
-                existing_assistant,
-                content,
-                result_metadata,
-            )
-
-    retrieval_result: RetrievalResult | None = None
-    if conversation.knowledge_base_id:
-        if getattr(settings, "GROUNDEDCHAT_FAKE_PROVIDER", False):
-            from groundedchat.apps.knowledge.services.fake_runtime import (
-                FakeBrowserVectorStore,
-                FakeEmbeddingProvider,
-            )
-
-            retrieval_provider = retrieval_provider or FakeEmbeddingProvider()
-            vector_store = vector_store or FakeBrowserVectorStore()
-        retrieval_result = retrieve(
-            conversation.knowledge_base,
-            clean_prompt or user_content,
-            conversation.rag_strategy,
-            embedding_provider=retrieval_provider,
-            vector_store=vector_store,
-        )
-
-    grounding = None
-    if retrieval_result:
-        grounding = {
-            "knowledge_base": conversation.knowledge_base.name,
-            "mode": conversation.rag_strategy,
-            "strategy": conversation.rag_strategy,
-            "allow_general_context": conversation.rag_strategy == "hybrid",
-            "exploration_enabled": conversation.exploration_enabled,
-            "evidence": [
-                {
-                    "evidence_id": item.evidence_id,
-                    "title": item.title,
-                    "original_filename": item.original_filename,
-                    "page_number": item.page_number,
-                    "section_title": item.section_title,
-                    "text": item.text,
-                    "document_type": item.metadata.get("document_type", ""),
-                    "version": item.metadata.get("version", ""),
-                    "effective_date": item.metadata.get("effective_date", ""),
-                    "authority_rank": item.metadata.get("authority_rank", 0),
-                    "office_scope": item.metadata.get("office_scope", ""),
-                    "department_scope": item.metadata.get("department_scope", ""),
-                    "source_kind": item.metadata.get("source_kind", ""),
-                    "start_seconds": item.metadata.get("start_seconds"),
-                    "end_seconds": item.metadata.get("end_seconds"),
-                    "speaker": item.metadata.get("speaker", ""),
-                    "source_url": item.metadata.get("source_url", ""),
-                }
-                for item in retrieval_result.retained
-            ],
-        }
-    request = GenerationRequest(
-        messages=messages,
-        model=conversation.model,
-        thinking_level=conversation.thinking_level,
-        attachments=attachments,
-        grounding=grounding,
+    if not knowledge_base:
+        return None
+    referenced_base = explicitly_named_other_base(
+        clean_prompt,
+        knowledge_base,
+        KnowledgeBase.objects.only("pk", "name", "slug"),
     )
-    should_abstain_before_generation = (
-        retrieval_result and not retrieval_result.retained
+    if referenced_base is None:
+        return None
+    content = (
+        f"This question appears to concern **{referenced_base.name}**, while "
+        f"**{knowledge_base.name}** is currently selected. Select the intended "
+        "knowledge base in Run Settings; I did not search another knowledge base."
     )
-    if should_abstain_before_generation and conversation.rag_strategy != "hybrid":
-        content = ABSTENTION_TEXT
-        result_metadata = _base_inputs_metadata(inputs, conversation, retrieval_result)
-        result_metadata["status"] = "abstained"
-        result_metadata["answer_status"] = "insufficient"
-        result_metadata["grounding"]["answer_status"] = "insufficient"
-        result_metadata["provider"] = "none"
-        result_metadata["model"] = conversation.model
-        result_metadata["thinking_level"] = conversation.thinking_level
-        result_metadata["latency_ms"] = 0
-    else:
-        active_provider = provider or get_generation_provider()
-        result = active_provider.generate(request)
-        content = result.content
-        result_metadata = result.metadata(inputs)
-        if retrieval_result:
-            result_metadata["grounding"] = retrieval_result.as_metadata(
-                conversation.knowledge_base,
-            )
-            (
-                answer_status,
-                valid_citations,
-                general_context,
-                explore_questions,
-                invalid,
-            ) = _grounded_result_fields(
-                result.grounding or {},
-                {item.evidence_id for item in retrieval_result.retained},
-            )
-            result_metadata["grounding"]["citations"] = valid_citations
-            result_metadata["grounding"]["answer_status"] = answer_status
-            result_metadata["grounding"]["general_context_markdown"] = general_context
-            result_metadata["grounding"]["explore_questions"] = explore_questions
-            result_metadata["answer_status"] = answer_status
-            if invalid or (answer_status != "insufficient" and not valid_citations):
-                content = ABSTENTION_TEXT
-                answer_status = "insufficient"
-                result_metadata["answer_status"] = answer_status
-                result_metadata["grounding"]["evidence_sufficient"] = False
-                result_metadata["grounding"]["citation_validation_failed"] = True
-                if invalid:
-                    result_metadata["grounding"]["invalid_citations"] = invalid
-            elif answer_status == "insufficient" and not content:
-                content = ABSTENTION_TEXT
-            elif content and answer_status != "insufficient":
-                (
-                    content,
-                    result_metadata,
-                    answer_status,
-                ) = _verify_and_repair(
-                    content=content,
-                    answer_status=answer_status,
-                    request=request,
-                    result_metadata=result_metadata,
-                    retrieval_result=retrieval_result,
-                    conversation=conversation,
-                    verifier_provider=verifier_provider,
-                    generation_provider=active_provider,
-                )
-    return _persist_assistant_message(
-        conversation,
-        existing_assistant,
-        content,
-        result_metadata,
+    metadata = _conversation_metadata(conversation, inputs, status="abstained")
+    metadata.update(
+        answer_status="insufficient",
+        turn_type="scope_boundary",
+        grounding={
+            **grounding_base,
+            "answer_status": "insufficient",
+            "scope_mismatch": referenced_base.name,
+            "generation_skipped": True,
+            "retrieval_skipped": "explicit_other_knowledge_base",
+        },
     )
+    return content, metadata
+
+
+def _history_inputs(history: Sequence[Message]) -> list[MessageInput]:
+    """Model-visible history: failed turns and the prompts they answered drop out.
+
+    The final user turn is always kept, because it is the one being answered.
+    """
+    messages = list(history)
+    skipped: set[int] = set()
+    for index, message in enumerate(messages):
+        if message.generation_metadata.get("status") == "error":
+            skipped.add(index)
+            if index > 0 and messages[index - 1].role == "user":
+                skipped.add(index - 1)
+    last_user = max(
+        (index for index, message in enumerate(messages) if message.role == "user"),
+        default=None,
+    )
+    skipped.discard(last_user)
+    return [
+        MessageInput(role=message.role, content=message.content)
+        for index, message in enumerate(messages)
+        if index not in skipped
+    ]
+
+
+def _conversation_metadata(
+    conversation: Conversation, inputs: list[str], *, status: str
+) -> dict[str, object]:
+    return {
+        "inputs": inputs,
+        "status": status,
+        "provider": "local",
+        "model": conversation.model,
+        "thinking_level": conversation.thinking_level,
+        "latency_ms": 0,
+    }
+
+
+def _local_metadata(
+    request: GenerationRequest, inputs: list[str], *, status: str, provider: str
+) -> dict[str, object]:
+    return {
+        "inputs": inputs,
+        "status": status,
+        "provider": provider,
+        "model": request.model,
+        "thinking_level": request.thinking_level,
+        "latency_ms": 0,
+    }
+
+
+def _error_metadata(
+    conversation: Conversation, inputs: list[str], error: Exception
+) -> dict[str, object]:
+    metadata = _conversation_metadata(conversation, inputs, status="error")
+    metadata["provider"] = "gemini"
+    metadata["error"] = (
+        _safe_error_label(error)
+        if isinstance(error, ProviderError)
+        else "knowledge_index_unavailable"
+    )
+    return metadata
+
+
+def _abstain(metadata: dict[str, object]) -> tuple[str, dict[str, object]]:
+    grounding = metadata.get("grounding")
+    if isinstance(grounding, dict):
+        grounding["answer_status"] = "insufficient"
+        grounding["evidence_sufficient"] = False
+    metadata["answer_status"] = "insufficient"
+    metadata["status"] = "abstained"
+    return ABSTENTION_TEXT, metadata
 
 
 def _persist_assistant_message(
@@ -458,17 +510,6 @@ def _persist_assistant_message(
     return assistant_message
 
 
-def _base_inputs_metadata(inputs, conversation, retrieval_result):
-    metadata = {
-        "inputs": inputs,
-    }
-    if retrieval_result:
-        metadata["grounding"] = retrieval_result.as_metadata(
-            conversation.knowledge_base
-        )
-    return metadata
-
-
 def _grounded_result_fields(
     grounding_response: dict[str, object], allowed: set[str]
 ) -> tuple[str, list[str], str, list[str], list[str]]:
@@ -476,22 +517,16 @@ def _grounded_result_fields(
     if answer_status not in ANSWER_STATUSES:
         answer_status = "insufficient"
     raw_citations = grounding_response.get("citations", [])
-    if not isinstance(raw_citations, list):
-        raw_citations = []
-    citation_values = [str(item) for item in raw_citations]
-    invalid = [item for item in citation_values if item not in allowed]
-    valid = _valid_citations(citation_values, allowed)
+    citations = (
+        [str(item) for item in raw_citations] if isinstance(raw_citations, list) else []
+    )
+    invalid = [item for item in citations if item not in allowed]
+    valid = list(dict.fromkeys(item for item in citations if item in allowed))
     general_context = str(
         grounding_response.get("general_context_markdown", "") or ""
     ).strip()
     questions = _clean_questions(grounding_response.get("explore_questions", []))
     return answer_status, valid, general_context, questions, invalid
-
-
-def _valid_citations(citations, allowed: set[str]) -> list[str]:
-    if not isinstance(citations, list):
-        return []
-    return list(dict.fromkeys(str(item) for item in citations if str(item) in allowed))
 
 
 def _verify_and_repair(
@@ -501,7 +536,7 @@ def _verify_and_repair(
     request: GenerationRequest,
     result_metadata: dict[str, object],
     retrieval_result: RetrievalResult,
-    conversation: Conversation,
+    conversation,
     verifier_provider,
     generation_provider: GenerationProvider,
 ) -> tuple[str, dict[str, object], str]:
@@ -509,37 +544,34 @@ def _verify_and_repair(
     grounding_metadata = result_metadata["grounding"]
     if not isinstance(grounding_metadata, dict):
         return content, result_metadata, answer_status
-    evidence = [
-        {
-            **item.as_metadata(),
-            "text": item.text,
-            "authority_rank": item.metadata.get("authority_rank", 0),
-            "effective_date": item.metadata.get("effective_date", ""),
-        }
-        for item in retrieval_result.retained
-    ]
-    citations = list(grounding_metadata.get("citations", []))
-    general_context = str(grounding_metadata.get("general_context_markdown", ""))
+    mode = conversation.rag_strategy
+    evidence = [item.as_prompt_evidence() for item in retrieval_result.retained]
+    allowed = {item.evidence_id for item in retrieval_result.retained}
     active_verifier = verifier_provider or get_verification_provider()
-    try:
-        initial = verify_claims(
+
+    def verify(answer: str, status: str, citations: list[str], context: str):
+        return verify_claims(
             question=_question_from_request(request),
             knowledge_base=conversation.knowledge_base.name,
-            mode=conversation.rag_strategy,
-            answer=content,
-            answer_status=answer_status,
+            mode=mode,
+            answer=answer,
+            answer_status=status,
             citations=citations,
             evidence=evidence,
-            general_context=general_context,
+            general_context=context,
             provider=active_verifier,
         )
-    except (ProviderError, VerificationFormatError, AttributeError) as error:
-        return _verification_unavailable(
+
+    try:
+        initial = verify(
             content,
             answer_status,
-            result_metadata,
-            conversation.rag_strategy,
-            error,
+            list(grounding_metadata.get("citations", [])),
+            str(grounding_metadata.get("general_context_markdown", "")),
+        )
+    except (ProviderError, VerificationFormatError) as error:
+        return _verification_unavailable(
+            content, answer_status, result_metadata, mode, error
         )
 
     verification_metadata: dict[str, object] = {
@@ -562,8 +594,7 @@ def _verify_and_repair(
             "supported claims, and state when requested information is missing."
         ),
     }
-    verification_metadata["repair_attempted"] = True
-    verification_metadata["repair_count"] = 1
+    verification_metadata.update(repair_attempted=True, repair_count=1)
     try:
         repaired = generation_provider.generate(
             GenerationRequest(
@@ -580,56 +611,43 @@ def _verify_and_repair(
             repaired_context,
             repaired_questions,
             invalid,
-        ) = _grounded_result_fields(
-            repaired.grounding or {},
-            {item.evidence_id for item in retrieval_result.retained},
-        )
+        ) = _grounded_result_fields(repaired.grounding or {}, allowed)
         if invalid or (repaired_status != "insufficient" and not repaired_citations):
             raise VerificationFormatError("Repair returned invalid citations.")
         final_content = repaired.content or ABSTENTION_TEXT
-        final = verify_claims(
-            question=_question_from_request(request),
-            knowledge_base=conversation.knowledge_base.name,
-            mode=conversation.rag_strategy,
-            answer=final_content,
-            answer_status=repaired_status,
-            citations=repaired_citations,
-            evidence=evidence,
-            general_context=repaired_context,
-            provider=active_verifier,
+        final = verify(
+            final_content, repaired_status, repaired_citations, repaired_context
         )
-    except (ProviderError, VerificationFormatError, AttributeError) as error:
+    except (ProviderError, VerificationFormatError) as error:
         verification_metadata.update(
-            {
-                "state": "failed",
-                "final_action": "abstained",
-                "failure": _safe_error_label(error),
-            }
+            state="failed", final_action="abstained", failure=_safe_error_label(error)
         )
-        return _verification_abstention(result_metadata, conversation.rag_strategy)
+        return (*_abstain(result_metadata), "insufficient")
 
     verification_metadata["final"] = final.as_metadata()
     acceptable_partial = (
         final.verdict == "partially_supported" and not final.material_company_issues
     )
-    if final.fully_supported or (
-        conversation.rag_strategy in {"balanced", "hybrid"} and acceptable_partial
-    ):
+    if final.fully_supported or (mode in {"balanced", "hybrid"} and acceptable_partial):
         verification_metadata.update(
-            {"state": "repaired", "final_action": "returned_repaired_answer"}
+            state="repaired", final_action="returned_repaired_answer"
         )
-        grounding_metadata["citations"] = repaired_citations
-        grounding_metadata["general_context_markdown"] = repaired_context
-        grounding_metadata["explore_questions"] = repaired_questions
-        grounding_metadata["answer_status"] = repaired_status
-        result_metadata["answer_status"] = repaired_status
-        result_metadata["repair_provider"] = getattr(repaired, "provider", "unknown")
-        result_metadata["repair_latency_ms"] = getattr(repaired, "latency_ms", 0)
-        result_metadata["repair_usage"] = getattr(repaired, "usage", {})
+        grounding_metadata.update(
+            citations=repaired_citations,
+            general_context_markdown=repaired_context,
+            explore_questions=repaired_questions,
+            answer_status=repaired_status,
+        )
+        result_metadata.update(
+            answer_status=repaired_status,
+            repair_provider=repaired.provider,
+            repair_latency_ms=repaired.latency_ms,
+            repair_usage=repaired.usage,
+        )
         return final_content, result_metadata, repaired_status
 
-    verification_metadata.update({"state": "failed", "final_action": "abstained"})
-    return _verification_abstention(result_metadata, conversation.rag_strategy)
+    verification_metadata.update(state="failed", final_action="abstained")
+    return (*_abstain(result_metadata), "insufficient")
 
 
 def _verification_unavailable(
@@ -639,32 +657,19 @@ def _verification_unavailable(
     mode: str,
     error: Exception,
 ) -> tuple[str, dict[str, object], str]:
+    keep_answer = mode == "balanced"
     grounding = result_metadata.get("grounding")
     if isinstance(grounding, dict):
         grounding["verification"] = {
             "state": "unavailable",
             "repair_attempted": False,
             "repair_count": 0,
-            "final_action": "kept_structural_grounding"
-            if mode == "balanced"
-            else "abstained",
+            "final_action": "kept_structural_grounding" if keep_answer else "abstained",
             "failure": _safe_error_label(error),
         }
-    if mode == "balanced":
+    if keep_answer:
         return content, result_metadata, answer_status
-    return _verification_abstention(result_metadata, mode)
-
-
-def _verification_abstention(
-    result_metadata: dict[str, object], mode: str
-) -> tuple[str, dict[str, object], str]:
-    grounding = result_metadata.get("grounding")
-    if isinstance(grounding, dict):
-        grounding["answer_status"] = "insufficient"
-        grounding["evidence_sufficient"] = False
-    result_metadata["answer_status"] = "insufficient"
-    result_metadata["status"] = "abstained"
-    return ABSTENTION_TEXT, result_metadata, "insufficient"
+    return (*_abstain(result_metadata), "insufficient")
 
 
 def _question_from_request(request: GenerationRequest) -> str:

@@ -22,6 +22,17 @@ class EmbeddingProvider(Protocol):
         """Embed one retrieval question."""
 
 
+def get_embedding_provider() -> EmbeddingProvider:
+    """Gemini embeddings, or deterministic hashed vectors in fake-provider mode."""
+    from groundedchat.apps.chat.providers import fake_providers_enabled
+
+    if fake_providers_enabled():
+        from .fake_runtime import FakeEmbeddingProvider
+
+        return FakeEmbeddingProvider()
+    return GeminiEmbeddingProvider()
+
+
 class GeminiEmbeddingProvider:
     """Direct adapter around google-genai's embedding endpoint."""
 

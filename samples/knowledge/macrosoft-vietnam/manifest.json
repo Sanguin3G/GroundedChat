@@ -3,7 +3,12 @@
     "name": "MacroSoft Vietnam",
     "slug": "macrosoft-vietnam",
     "description": "Fictional enterprise technology employer policies for Vietnam.",
-    "is_demo": true
+    "is_demo": true,
+    "sample_questions": [
+      "How many annual leave days do eligible full-time employees receive?",
+      "What is the hotel cap and meal per diem for a Hanoi business trip?",
+      "How much company-paid leave does a second parent get?"
+    ]
   },
   "documents": [
     {"filename": "00-company-overview.md", "title": "MacroSoft Vietnam — Company Overview", "is_overview": true, "authority_rank": 20, "version": "2026.1", "effective_date": "2026-01-01", "office_scope": "Vietnam"},
@@ -17,6 +22,10 @@
     {"filename": "08-conduct-ethics.md", "title": "Workplace Conduct & Ethics Policy — Vietnam", "authority_rank": 30, "version": "2025.1", "effective_date": "2025-01-01", "office_scope": "Vietnam"},
     {"filename": "09-office-facilities.md", "title": "Vietnam Office & Facilities Guide", "authority_rank": 20, "version": "2025.1", "effective_date": "2025-01-01", "office_scope": "HCMC; Hanoi; Da Nang; Can Tho"},
     {"filename": "10-policy-update-addendum-2026.md", "title": "Policy Update Addendum — 2026", "authority_rank": 50, "version": "2026.1", "effective_date": "2026-01-15", "office_scope": "Vietnam"},
-    {"filename": "11-employee-faq.md", "title": "Employee FAQ — Vietnam", "authority_rank": 5, "version": "2025.1", "effective_date": "2025-06-01", "office_scope": "Vietnam"}
+    {"filename": "11-employee-faq.md", "title": "Employee FAQ — Vietnam", "authority_rank": 5, "version": "2025.1", "effective_date": "2025-06-01", "office_scope": "Vietnam"},
+    {"filename": "12-onboarding-probation.md", "title": "Onboarding & Probation Guide — Vietnam", "authority_rank": 30, "version": "2025.1", "effective_date": "2025-01-01", "office_scope": "Vietnam"},
+    {"filename": "13-performance-review.md", "title": "Performance & Career Development Policy — Vietnam", "authority_rank": 30, "version": "2025.1", "effective_date": "2025-01-01", "office_scope": "Vietnam"},
+    {"filename": "14-parental-leave.pdf", "text_filename": "14-parental-leave.source.md", "title": "Parental Leave & Family Care Policy — Vietnam", "authority_rank": 30, "version": "2026.2", "effective_date": "2026-06-01", "office_scope": "Vietnam"},
+    {"filename": "15-town-hall-2026-q4.wav", "transcript_filename": "15-town-hall-2026-q4.transcript.json", "title": "Q4 2026 Town Hall Recording", "authority_rank": 15, "version": "2026.11", "effective_date": "2026-11-20", "office_scope": "Vietnam"}
   ]
 }

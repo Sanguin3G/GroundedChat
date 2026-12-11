@@ -1,0 +1,16 @@
+{# Run Settings HTMX response: only the fragments a settings change can affect. #}
+{% include "chat/partials/settings_save_status.html" %}
+<p class="field-note" id="model-note">{{ model_note }}</p>
+{% include "chat/partials/thinking_control.html" %}
+{% include "chat/partials/knowledge_controls.html" %}
+{% include "chat/partials/capabilities.html" %}
+{% include "chat/partials/generation_indicator.html" %}
+{% include "chat/partials/composer_settings.html" %}
+{% include "chat/partials/composer_footnote.html" %}
+{% include "chat/partials/chat_alert.html" %}
+<div id="explore-next-region">
+  {% include "chat/partials/explore_next.html" %}
+</div>
+{% if not conversation.messages.all %}
+  {% include "chat/partials/empty_state.html" %}
+{% endif %}

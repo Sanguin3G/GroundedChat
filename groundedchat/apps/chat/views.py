@@ -8,6 +8,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from groundedchat.apps.knowledge.models import KnowledgeBase
+
+from .forms import RunSettingsForm
 from .models import (
     RAG_STRATEGY_CHOICES,
     SUPPORTED_MODEL_CHOICES,
@@ -15,11 +18,7 @@ from .models import (
     Conversation,
     Message,
 )
-from .providers import (
-    SUPPORTED_MODELS,
-    SUPPORTED_THINKING_LEVELS,
-    ProviderError,
-)
+from .providers import GEMINI_MODELS, ProviderError, thinking_levels_for
 from .services.conversations import (
     active_conversations,
     archive_conversation,
@@ -35,6 +34,8 @@ from .services.generation import (
     send_message,
 )
 
+THINKING_LABELS = dict(THINKING_LEVEL_CHOICES)
+
 
 def home(request: HttpRequest) -> HttpResponse:
     """Render the latest local conversation, creating an empty one if needed."""
@@ -46,8 +47,7 @@ def home(request: HttpRequest) -> HttpResponse:
 
 def conversation_page(request: HttpRequest, conversation_id: int) -> HttpResponse:
     """Open a persisted conversation."""
-    conversation = _get_conversation(conversation_id)
-    return _render_workspace(request, conversation)
+    return _render_workspace(request, _get_conversation(conversation_id))
 
 
 @require_POST
@@ -67,50 +67,45 @@ def new_conversation(request: HttpRequest) -> HttpResponse:
 
 @require_POST
 def update_settings(request: HttpRequest, conversation_id: int) -> HttpResponse:
-    """Persist explicit model and thinking choices for one conversation."""
+    """Persist Run Settings and return only the fragments they affect."""
     conversation = _get_conversation(conversation_id)
-    try:
-        _apply_settings(
-            conversation,
-            request.POST.get("model"),
-            request.POST.get("thinking_level"),
-            request.POST.get("knowledge_base"),
-            request.POST.get("rag_strategy"),
-            request.POST.get("exploration_enabled"),
-        )
-    except ValueError as error:
+    form = RunSettingsForm(request.POST, conversation=conversation)
+    if form.is_valid():
+        form.save()
+        error_message, result = "", "success"
+    else:
+        conversation.refresh_from_db()
+        error_message, result = form.first_error(), "error"
+    if not _is_htmx(request):
         return _render_workspace(
-            request,
-            conversation,
-            error_message=str(error),
-            result="error",
+            request, conversation, error_message=error_message, result=result
         )
-    return _render_workspace(request, conversation, result="success")
+    response = render(
+        request,
+        "chat/partials/settings_update.html",
+        _workspace_context(conversation, error_message=error_message, result=result),
+    )
+    response["X-GroundedChat-Result"] = result
+    return response
 
 
 @require_POST
 def send_message_view(request: HttpRequest, conversation_id: int) -> HttpResponse:
-    """Validate, persist, generate, and render one user turn."""
+    """Validate, persist, generate, and render one user turn.
+
+    Provider failures are stored as an assistant error turn, so only input
+    validation errors keep the draft in the composer.
+    """
     conversation = _get_conversation(conversation_id)
     was_archived = conversation.archived_at is not None
     prompt = request.POST.get("prompt", "")
-    uploaded_files = request.FILES.getlist("attachments")
     try:
-        send_message(conversation, prompt, uploaded_files)
-    except (
-        AttachmentValidationError,
-        EmptyPromptError,
-        ProviderError,
-        ValueError,
-    ) as error:
-        if isinstance(error, ProviderError):
-            error_message = error.user_message
-        else:
-            error_message = str(error)
+        send_message(conversation, prompt, request.FILES.getlist("attachments"))
+    except (AttachmentValidationError, EmptyPromptError) as error:
         return _render_workspace(
             request,
             conversation,
-            error_message=error_message,
+            error_message=str(error),
             prompt_value=prompt,
             result="error",
         )
@@ -159,9 +154,8 @@ def toggle_pin(request: HttpRequest, conversation_id: int) -> HttpResponse:
 def archive(request: HttpRequest, conversation_id: int) -> HttpResponse:
     """Archive a conversation, redirecting away if it is currently open."""
     conversation = _get_conversation(conversation_id)
-    current_id = _posted_current_conversation_id(request)
     archive_conversation(conversation)
-    if current_id == conversation.pk:
+    if _posted_current_conversation_id(request) == conversation.pk:
         replacement = replacement_conversation(conversation.pk)
         return _redirect_after_lifecycle(request, replacement)
     return _render_sidebar(request, conversation, result="success")
@@ -179,10 +173,9 @@ def restore(request: HttpRequest, conversation_id: int) -> HttpResponse:
 def delete(request: HttpRequest, conversation_id: int) -> HttpResponse:
     """Permanently delete a conversation and its local chat attachments."""
     conversation = _get_conversation(conversation_id)
-    current_id = _posted_current_conversation_id(request)
     conversation_pk = conversation.pk
     delete_conversation(conversation)
-    if current_id == conversation_pk:
+    if _posted_current_conversation_id(request) == conversation_pk:
         replacement = replacement_conversation(conversation_pk)
         return _redirect_after_lifecycle(request, replacement)
     return _render_sidebar(request, None, result="success")
@@ -193,19 +186,14 @@ def rename(request: HttpRequest, conversation_id: int) -> HttpResponse:
     """Persist a manual conversation title without replacing the workbench."""
     conversation = _get_conversation(conversation_id)
     title = " ".join(request.POST.get("title", "").split())
+    error_message = ""
     if not title:
+        error_message = "Conversation names cannot be empty."
+    elif len(title) > 120:
+        error_message = "Conversation names must be 120 characters or fewer."
+    if error_message:
         return _render_sidebar(
-            request,
-            conversation,
-            error_message="Conversation names cannot be empty.",
-            result="error",
-        )
-    if len(title) > 120:
-        return _render_sidebar(
-            request,
-            conversation,
-            error_message="Conversation names must be 120 characters or fewer.",
-            result="error",
+            request, conversation, error_message=error_message, result="error"
         )
     conversation.title = title
     conversation.title_is_custom = True
@@ -228,11 +216,67 @@ def _get_conversation(conversation_id: int) -> Conversation:
         "id",
     )
     return get_object_or_404(
-        Conversation.objects.prefetch_related(
+        Conversation.objects.select_related("knowledge_base").prefetch_related(
             Prefetch("messages", queryset=message_queryset),
         ),
         pk=conversation_id,
     )
+
+
+def _workspace_context(
+    conversation: Conversation,
+    *,
+    error_message: str = "",
+    prompt_value: str = "",
+    result: str | None = None,
+) -> dict[str, object]:
+    knowledge_base = conversation.knowledge_base
+    exploration_effective = bool(
+        knowledge_base
+        and conversation.exploration_enabled
+        and conversation.rag_strategy != "strict"
+    )
+    latest_assistant = (
+        conversation.messages.filter(role="assistant")
+        .order_by("-created_at", "-id")
+        .first()
+    )
+    latest_grounding = (
+        latest_assistant.generation_metadata.get("grounding") or {}
+        if latest_assistant
+        else {}
+    )
+    model_spec = GEMINI_MODELS.get(conversation.model)
+    return {
+        **_sidebar_context(conversation),
+        "error_message": error_message,
+        "prompt_value": prompt_value,
+        "settings_status": "Unable to save" if result == "error" else "Saved",
+        "supported_models": SUPPORTED_MODEL_CHOICES,
+        "model_note": model_spec.note if model_spec else "",
+        "thinking_choices": [
+            (level, THINKING_LABELS[level])
+            for level in thinking_levels_for(conversation.model)
+        ],
+        "rag_strategy_choices": RAG_STRATEGY_CHOICES,
+        "selected_knowledge_base": knowledge_base,
+        "effective_rag_mode": conversation.rag_strategy if knowledge_base else None,
+        "model_label": model_spec.label if model_spec else conversation.model,
+        "thinking_label": THINKING_LABELS.get(
+            conversation.thinking_level, conversation.thinking_level
+        ),
+        "strategy_label": dict(RAG_STRATEGY_CHOICES).get(
+            conversation.rag_strategy, "N/A"
+        ),
+        "exploration_effective": exploration_effective,
+        "starter_questions": (
+            list(knowledge_base.generated_starter_questions or [])
+            if exploration_effective
+            else []
+        ),
+        "source_label": knowledge_base.name if knowledge_base else "General Gemini",
+        "explore_questions": latest_grounding.get("explore_questions", []),
+    }
 
 
 def _render_workspace(
@@ -244,63 +288,11 @@ def _render_workspace(
     result: str | None = None,
 ) -> HttpResponse:
     conversation = _get_conversation(conversation.pk)
-    context = {
-        **_sidebar_context(conversation),
-        "error_message": error_message,
-        "prompt_value": prompt_value,
-        "settings_status": (
-            "Saved"
-            if result == "success"
-            else "Unable to save"
-            if result == "error"
-            else "Saved"
-        ),
-        "supported_models": SUPPORTED_MODEL_CHOICES,
-        "thinking_choices": THINKING_LEVEL_CHOICES,
-        "rag_strategy_choices": RAG_STRATEGY_CHOICES,
-    }
-    context["selected_knowledge_base"] = conversation.knowledge_base
-    context["effective_rag_mode"] = (
-        conversation.rag_strategy if conversation.knowledge_base_id else None
-    )
-    context["model_label"] = dict(SUPPORTED_MODEL_CHOICES).get(
-        conversation.model,
-        conversation.model,
-    )
-    context["thinking_label"] = dict(THINKING_LEVEL_CHOICES).get(
-        conversation.thinking_level,
-        conversation.thinking_level,
-    )
-    context["strategy_label"] = dict(RAG_STRATEGY_CHOICES).get(
-        conversation.rag_strategy,
-        "N/A",
-    )
-    context["exploration_effective"] = bool(
-        conversation.knowledge_base_id
-        and conversation.exploration_enabled
-        and conversation.rag_strategy != "strict"
-    )
-    context["starter_questions"] = (
-        list(conversation.knowledge_base.generated_starter_questions or [])
-        if context["exploration_effective"]
-        else []
-    )
-    context["source_label"] = (
-        conversation.knowledge_base.name
-        if conversation.knowledge_base
-        else "General Gemini"
-    )
-    latest_assistant = (
-        conversation.messages.filter(role="assistant")
-        .order_by("-created_at", "-id")
-        .first()
-    )
-    context["explore_questions"] = (
-        (latest_assistant.generation_metadata.get("grounding") or {}).get(
-            "explore_questions", []
-        )
-        if latest_assistant
-        else []
+    context = _workspace_context(
+        conversation,
+        error_message=error_message,
+        prompt_value=prompt_value,
+        result=result,
     )
     template_name = (
         "chat/partials/app_shell.html" if _is_htmx(request) else "chat/workbench.html"
@@ -332,8 +324,6 @@ def _render_sidebar(
 
 
 def _sidebar_context(conversation: Conversation | None) -> dict[str, object]:
-    from groundedchat.apps.knowledge.models import KnowledgeBase
-
     return {
         "conversation": conversation,
         "conversations": active_conversations()[:50],
@@ -343,13 +333,8 @@ def _sidebar_context(conversation: Conversation | None) -> dict[str, object]:
 
 
 def _posted_current_conversation_id(request: HttpRequest) -> int | None:
-    value = request.POST.get("current_conversation")
-    try:
-        return int(value) if value else None
-    except TypeError:
-        return None
-    except ValueError:
-        return None
+    value = request.POST.get("current_conversation", "")
+    return int(value) if value.isdigit() else None
 
 
 def _redirect_after_lifecycle(
@@ -362,69 +347,6 @@ def _redirect_after_lifecycle(
         response["HX-Redirect"] = location
         return response
     return redirect(location)
-
-
-def _apply_settings(
-    conversation: Conversation,
-    model: str | None,
-    thinking_level: str | None,
-    knowledge_base_id: str | None = None,
-    rag_strategy: str | None = None,
-    exploration_enabled: str | None = None,
-) -> None:
-    changed_fields: list[str] = []
-    if model:
-        if model not in SUPPORTED_MODELS:
-            raise ValueError("Choose one of the supported Gemini models.")
-        if conversation.model != model:
-            conversation.model = model
-            changed_fields.append("model")
-    if thinking_level:
-        if thinking_level not in SUPPORTED_THINKING_LEVELS:
-            raise ValueError("Choose one of the supported thinking levels.")
-        if conversation.thinking_level != thinking_level:
-            conversation.thinking_level = thinking_level
-            changed_fields.append("thinking_level")
-    if knowledge_base_id is not None:
-        from groundedchat.apps.knowledge.models import KnowledgeBase
-
-        knowledge_base_id = (
-            "" if knowledge_base_id in {"none", "null"} else knowledge_base_id
-        )
-        knowledge_base = (
-            KnowledgeBase.objects.filter(pk=knowledge_base_id).first()
-            if knowledge_base_id
-            else None
-        )
-        if knowledge_base_id and knowledge_base is None:
-            raise ValueError("Choose one of the available knowledge bases.")
-        if conversation.knowledge_base_id != getattr(knowledge_base, "pk", None):
-            conversation.knowledge_base = knowledge_base
-            changed_fields.append("knowledge_base")
-    if rag_strategy:
-        if rag_strategy not in dict(RAG_STRATEGY_CHOICES):
-            raise ValueError("Choose Balanced, Strict, or Hybrid retrieval.")
-        if conversation.rag_strategy != rag_strategy:
-            conversation.rag_strategy = rag_strategy
-            changed_fields.append("rag_strategy")
-        if rag_strategy == "strict" and conversation.exploration_enabled:
-            conversation.exploration_enabled = False
-            changed_fields.append("exploration_enabled")
-    if exploration_enabled is not None:
-        enabled = exploration_enabled.lower() in {"1", "true", "on", "yes"}
-        if (
-            conversation.rag_strategy == "strict"
-            or conversation.knowledge_base_id is None
-        ):
-            enabled = False
-        if conversation.exploration_enabled != enabled:
-            conversation.exploration_enabled = enabled
-            changed_fields.append("exploration_enabled")
-    elif conversation.knowledge_base_id is None and conversation.exploration_enabled:
-        conversation.exploration_enabled = False
-        changed_fields.append("exploration_enabled")
-    if changed_fields:
-        conversation.save(update_fields=(*changed_fields, "updated_at"))
 
 
 def _is_htmx(request: HttpRequest) -> bool:

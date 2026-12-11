@@ -23,6 +23,17 @@ class VectorMatch:
     embedding: list[float]
 
 
+def get_search_store():
+    """Chroma, or the tracked sample corpus in fake-provider (browser) mode."""
+    from groundedchat.apps.chat.providers import fake_providers_enabled
+
+    if fake_providers_enabled():
+        from .fake_runtime import SampleCorpusStore
+
+        return SampleCorpusStore()
+    return ChromaKnowledgeStore()
+
+
 class ChromaKnowledgeStore:
     """One persistent Chroma collection per KnowledgeBase."""
 

@@ -364,6 +364,7 @@ textarea:focus-visible {
 
 .conversation-list {
   display: grid;
+  align-content: start;
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -1738,12 +1739,28 @@ textarea:focus-visible {
   margin-top: 25px;
 }
 
-.example-prompts span {
-  padding: 7px 9px;
+.example-prompt {
+  padding: 8px 11px;
   border: 1px solid var(--border);
   border-radius: 7px;
-  color: var(--text-muted);
-  font-size: 11px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.example-prompt:hover {
+  border-color: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.composer-hint kbd {
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 10px;
 }
 
 .composer-dock {
@@ -1995,8 +2012,17 @@ textarea:focus-visible {
 
 .generation-indicator.htmx-request,
 .composer.is-submitting .generation-indicator {
-  display: block;
+  display: flex;
+  gap: 8px;
+}
+
+.generation-indicator__steps {
   animation: breathe 1.2s ease-in-out infinite;
+}
+
+.generation-indicator__elapsed {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .composer-footnote {
@@ -2519,6 +2545,14 @@ textarea:focus-visible {
   flex: 1;
 }
 
+/* Controls sit inside the uppercase label; give them normal body type. */
+.lab-controls label :is(input, select) {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .text-control {
   min-height: 38px;
   padding: 8px 10px;
@@ -2813,13 +2847,37 @@ input:focus-visible {
     overflow: visible;
   }
 
+  .workbench-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: 100dvh;
+    overflow: hidden;
+  }
+
   .sidebar {
+    position: fixed;
+    z-index: 60;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(320px, calc(100vw - 48px));
     min-height: 0;
-    block-size: min(68dvh, 560px);
-    max-height: min(68dvh, 560px);
-    overflow: clip;
-    border-right: 0;
-    border-bottom: 1px solid var(--border-soft);
+    border-right: 1px solid var(--border);
+    box-shadow: var(--shadow-deep);
+    transform: translateX(-105%);
+    transition: transform .2s ease;
+  }
+
+  .sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .conversation-header {
+    justify-content: flex-start;
+  }
+
+  .conversation-header__title {
+    flex: 1;
   }
 
   .sidebar-disclosure--conversations,
@@ -2845,14 +2903,14 @@ input:focus-visible {
   }
 
   .conversation-panel {
-    min-height: calc(100dvh - 83px);
+    min-height: 0;
   }
 
   .conversation-header {
     padding-inline: 17px;
   }
 
-  .conversation-header > div:first-child {
+  .conversation-header__title {
     min-width: 0;
   }
 

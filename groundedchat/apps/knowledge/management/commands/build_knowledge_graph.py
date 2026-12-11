@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from groundedchat.apps.knowledge.models import KnowledgeBase
 from groundedchat.apps.knowledge.services.graph import (
+    FakeGraphExtractionProvider,
     GeminiGraphExtractionProvider,
     build_graph,
 )
@@ -21,13 +22,11 @@ class Command(BaseCommand):
             base = KnowledgeBase.objects.filter(pk=int(value)).first()
         if base is None:
             raise CommandError(f"Unknown knowledge base: {value}")
-        provider = GeminiGraphExtractionProvider()
-        if options["provider"] == "fake":
-            from groundedchat.apps.knowledge.services.graph import (
-                FakeGraphExtractionProvider,
-            )
-
-            provider = FakeGraphExtractionProvider()
+        provider = (
+            FakeGraphExtractionProvider()
+            if options["provider"] == "fake"
+            else GeminiGraphExtractionProvider()
+        )
         result = build_graph(base, provider=provider)
         self.stdout.write(
             self.style.SUCCESS(

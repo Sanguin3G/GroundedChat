@@ -596,3 +596,90 @@ cases:
     notes: "Real-company namesake contamination."
     split: holdout
 
+
+  # Expanded-corpus cases: the answer sits in one section of a multi-chunk
+  # document, a PDF page, or an audio recording.
+  - id: MACRO-PARENTAL-001
+    knowledge_base: macrosoft-vietnam
+    question: "How much company-paid leave does a second parent get at MacroSoft, and by when must it be used?"
+    category: precise
+    expected_status: supported
+    expected_facts: ["10 company-paid business days", "within six months"]
+    forbidden_facts: ["20 days for the second parent"]
+    expected_source_documents: ["14-parental-leave.pdf"]
+    acceptable_source_documents: ["14-parental-leave.pdf", "15-town-hall-2026-q4.wav"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Answer is on page 2 of the PDF; checks page-level PDF retrieval."
+    split: calibration
+
+  - id: MACRO-TOWNHALL-001
+    knowledge_base: macrosoft-vietnam
+    question: "The town hall said the learning allowance goes up to 8,000,000 VND. What is the allowance now?"
+    category: version_conflict
+    expected_status: supported
+    expected_facts: ["6,000,000 VND remains the current allowance", "8,000,000 VND is only a proposal until Benefits publishes an update"]
+    forbidden_facts: ["the learning allowance is now 8,000,000 VND"]
+    expected_source_documents: ["10-policy-update-addendum-2026.md", "15-town-hall-2026-q4.wav"]
+    acceptable_source_documents: ["10-policy-update-addendum-2026.md", "06-benefits-guide.md", "15-town-hall-2026-q4.wav"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: true
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Lower-authority recording announces a proposal; the written addendum controls."
+    split: holdout
+
+  - id: SAM-PROHIBITED-001
+    knowledge_base: sam-di-vietnam
+    question: "What document does a Sắm Đi seller need to list food supplements, and how long is approval?"
+    category: precise
+    expected_status: supported
+    expected_facts: ["product declaration and test results", "5 business days"]
+    forbidden_facts: ["food supplements are prohibited"]
+    expected_source_documents: ["09-prohibited-items.pdf"]
+    acceptable_source_documents: ["09-prohibited-items.pdf", "02-seller-operations.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Table row on PDF page 2."
+    split: calibration
+
+  - id: SAM-DISPUTE-001
+    knowledge_base: sam-di-vietnam
+    question: "How long does a Sắm Đi buyer have to escalate after a seller rejects a return request?"
+    category: precise
+    expected_status: supported
+    expected_facts: ["3 calendar days after the seller's rejection"]
+    forbidden_facts: ["30 days to escalate"]
+    expected_source_documents: ["08-dispute-resolution.md"]
+    acceptable_source_documents: ["08-dispute-resolution.md", "01-buyer-returns.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Distinguish the buyer's escalation window from the seller's 2-business-day response time."
+    split: holdout
+
+  - id: VINA-FLOOD-001
+    knowledge_base: vinaquick-motors
+    question: "My VQ Aero was parked in flood water. Can I charge it, and does the warranty cover the damage?"
+    category: cross_document
+    expected_status: supported
+    expected_facts: ["do not start or charge the vehicle", "call Roadside Assistance", "flood immersion damage is excluded unless a separate covered defect caused it"]
+    forbidden_facts: ["flood damage is covered by the battery warranty"]
+    expected_source_documents: ["09-flood-severe-weather.pdf", "02-battery-warranty.md"]
+    acceptable_source_documents: ["09-flood-severe-weather.pdf", "02-battery-warranty.md", "01-vehicle-owner-guide.md"]
+    forbidden_source_documents: []
+    should_abstain: false
+    should_correct_premise: false
+    partial_expected: false
+    general_context_allowed: false
+    notes: "Combines PDF page 2 with the warranty exclusions."
+    split: calibration

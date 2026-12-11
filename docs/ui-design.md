@@ -14,8 +14,11 @@ The desktop workspace has three panes:
 - right: Run Settings, generation/thinking/source/strategy controls, theme choice,
   and retrieval capability status.
 
-The center pane is dominant. The right pane collapses first on narrow screens,
-then the left navigation reduces to a compact header.
+The center pane is dominant. Below 1180px Run Settings becomes a right-side
+drawer; below 760px the conversation and knowledge sidebar becomes a left-side
+drawer opened from the conversation header, so the chat keeps the full screen.
+In the composer, Enter sends and Shift+Enter adds a line; while a turn runs,
+the indicator lists the steps that turn will actually run, with elapsed time.
 
 ## Visual language
 

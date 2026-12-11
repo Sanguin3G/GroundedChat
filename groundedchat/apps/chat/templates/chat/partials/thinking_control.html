@@ -1,0 +1,8 @@
+<fieldset class="settings-group" id="thinking-level-control">
+  <legend>Thinking</legend>
+  <label class="field-label" for="thinking-level">Thinking level</label>
+  <select id="thinking-level" class="select-control" name="thinking_level">
+    {% for value, label in thinking_choices %}<option value="{{ value }}"{% if conversation.thinking_level == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <p class="field-note">Levels depend on the model. Only a provider-returned reasoning summary may appear in Process.</p>
+</fieldset>

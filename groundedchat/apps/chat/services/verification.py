@@ -7,8 +7,11 @@ from typing import Any
 
 from django.conf import settings
 
-from ..providers import StructuredGenerationProvider, StructuredGenerationRequest
-from ..providers.gemini import GeminiGenerationProvider
+from ..providers import (
+    StructuredGenerationProvider,
+    StructuredGenerationRequest,
+    get_verification_provider,
+)
 
 VERDICTS = {"supported", "partially_supported", "unsupported"}
 CLAIM_KINDS = {"company_specific", "general_context"}
@@ -120,15 +123,6 @@ class VerificationResult:
         }
 
 
-def get_verification_provider() -> StructuredGenerationProvider:
-    """Use the same external boundary as generation for verifier requests."""
-    if getattr(settings, "GROUNDEDCHAT_FAKE_PROVIDER", False):
-        from ..providers.fake import BrowserFakeVerifierProvider
-
-        return BrowserFakeVerifierProvider()
-    return GeminiGenerationProvider(api_key=settings.GEMINI_API_KEY)
-
-
 def verify_claims(
     *,
     question: str,
@@ -153,7 +147,7 @@ def verify_claims(
             evidence=evidence,
             general_context=general_context,
         ),
-        model=getattr(settings, "GEMINI_DEFAULT_MODEL", "gemini-3.5-flash-lite"),
+        model=settings.GEMINI_DEFAULT_MODEL,
         schema=VERIFIER_SCHEMA,
         system_instruction=(
             "You are a narrow grounding verifier, not a chatbot. Inspect only the "

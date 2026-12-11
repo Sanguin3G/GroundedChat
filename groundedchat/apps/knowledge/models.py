@@ -15,6 +15,8 @@ class KnowledgeBase(models.Model):
     collection_name = models.CharField(max_length=128, unique=True, blank=True)
     is_demo = models.BooleanField(default=False)
     generated_starter_questions = models.JSONField(default=list, blank=True)
+    # Curated example questions from a sample manifest; never model-generated.
+    sample_questions = models.JSONField(default=list, blank=True)
     starter_questions_generated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

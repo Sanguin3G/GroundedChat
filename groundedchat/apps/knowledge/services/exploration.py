@@ -46,7 +46,7 @@ def generate_starter_questions(
             "Generate four to six useful broad and specific starter questions. "
             "Do not ask about facts absent from the inventory."
         ),
-        model="gemini-3.5-flash-lite",
+        model=settings.GEMINI_DEFAULT_MODEL,
         schema=STARTER_QUESTION_SCHEMA,
         system_instruction=STARTER_SYSTEM_INSTRUCTION,
     )

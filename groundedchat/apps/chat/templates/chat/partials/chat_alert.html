@@ -1,0 +1,8 @@
+<div id="chat-alert-region" aria-live="assertive">
+  {% if error_message %}
+    <div class="alert alert--error" role="alert">
+      <span class="alert-mark">!</span>
+      <span>{{ error_message }}</span>
+    </div>
+  {% endif %}
+</div>

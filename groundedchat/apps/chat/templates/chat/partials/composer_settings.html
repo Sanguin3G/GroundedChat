@@ -1,0 +1,7 @@
+<div id="composer-settings" class="composer-submit-group run-context-summary" aria-live="polite">
+  <span class="run-context-summary__text" title="Change this in Run Settings">{{ model_label|cut:"Gemini " }} · {{ thinking_label|cut:"Model " }} · {{ source_label }}{% if selected_knowledge_base %} · {{ strategy_label }}{% if exploration_effective %} · Explore{% endif %}{% endif %}</span>
+  <button id="send-button" class="object-button object-button--send" type="submit">
+    <span>Send</span>
+    <svg class="utility-icon" aria-hidden="true"><use href="#icon-send"></use></svg>
+  </button>
+</div>

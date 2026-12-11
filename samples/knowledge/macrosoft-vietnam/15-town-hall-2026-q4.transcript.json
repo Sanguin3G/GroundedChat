@@ -1,0 +1,47 @@
+{
+  "language": "en",
+  "segments": [
+    {
+      "start_seconds": 0.0,
+      "end_seconds": 15.76,
+      "speaker": "Host",
+      "text": "Welcome to the MacroSoft Vietnam town hall for the fourth quarter of 2026, recorded on the twentieth of November. Today we have Linh Tran from People Operations and Minh Pham from Finance."
+    },
+    {
+      "start_seconds": 16.36,
+      "end_seconds": 32.06,
+      "speaker": "Linh Tran",
+      "text": "Thank you. First, a reminder that the Parental Leave and Family Care Policy took effect on the first of June. Second parents now receive ten company paid business days, and every employee has five paid family care days each year."
+    },
+    {
+      "start_seconds": 32.66,
+      "end_seconds": 49.73,
+      "speaker": "Linh Tran",
+      "text": "Second, we are proposing to raise the learning allowance from six million to eight million Vietnam dong per year, starting in January 2027. This is a proposal only. The current allowance stays at six million until Benefits publishes an updated guide."
+    },
+    {
+      "start_seconds": 50.33,
+      "end_seconds": 60.05,
+      "speaker": "Linh Tran",
+      "text": "Third, the Tet closure dates for 2027 will be published in the first week of December. Closure days are not deducted from annual leave."
+    },
+    {
+      "start_seconds": 60.65,
+      "end_seconds": 78.11,
+      "speaker": "Minh Pham",
+      "text": "From Finance, one reminder. The expense deadline is thirty calendar days from the transaction date. Some of you still quote the old forty five day rule from the printed handbook. That rule no longer applies, and late reports are rejected automatically."
+    },
+    {
+      "start_seconds": 78.7,
+      "end_seconds": 87.03,
+      "speaker": "Minh Pham",
+      "text": "Corporate card transactions follow the same thirty day deadline. Please reconcile them before the monthly payroll cut off."
+    },
+    {
+      "start_seconds": 87.63,
+      "end_seconds": 94.63,
+      "speaker": "Host",
+      "text": "Thank you both. The slides and this recording will be added to the internal knowledge base."
+    }
+  ]
+}

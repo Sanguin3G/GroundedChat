@@ -1,0 +1,24 @@
+<div id="settings-knowledge-controls">
+{% if selected_knowledge_base %}
+<fieldset class="settings-group">
+  <legend>Knowledge mode</legend>
+  <label class="field-label" for="rag-strategy">Mode</label>
+  <select id="rag-strategy" class="select-control" name="rag_strategy">
+    {% for value, label in rag_strategy_choices %}<option value="{{ value }}"{% if conversation.rag_strategy == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <p class="field-note">Balanced favors useful synthesis. Strict prefers strong evidence. Hybrid separates general context.</p>
+</fieldset>
+<fieldset class="settings-group exploration-setting">
+  <input type="hidden" name="exploration_enabled" value="">
+  <label class="checkbox-field" for="exploration-enabled">
+    <input id="exploration-enabled" type="checkbox" name="exploration_enabled" value="on"{% if exploration_effective %} checked{% endif %}{% if conversation.rag_strategy == 'strict' %} disabled{% endif %}>
+    <span><strong>Explore knowledge</strong><small data-exploration-hint>{% if conversation.rag_strategy == 'strict' %}Unavailable in Strict mode{% else %}Discover topics and suggested questions{% endif %}</small></span>
+  </label>
+</fieldset>
+{% else %}
+<div class="settings-group general-mode-note">
+  <span class="inline-status inline-status--muted">General mode</span>
+  <p class="field-note">No knowledge base is being used. RAG mode and Explore are inactive.</p>
+</div>
+{% endif %}
+</div>
