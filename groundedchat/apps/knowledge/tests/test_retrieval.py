@@ -215,9 +215,14 @@ def test_sample_store_searches_audio_transcripts(db):
         3,
     )
 
-    assert "10-service-advisor-briefing.wav" in {
-        m.metadata["original_filename"] for m in matches
-    }
+    audio = next(
+        m
+        for m in matches
+        if m.metadata["original_filename"] == "10-service-advisor-briefing.wav"
+    )
+    # Offline audio chunks keep the same timestamp provenance as indexed ones.
+    assert audio.metadata["source_kind"] == "audio"
+    assert 0 <= audio.metadata["start_seconds"] < audio.metadata["end_seconds"]
 
 
 # Explore questions, embeddings, and the graph --------------------------------

@@ -6,7 +6,7 @@ file describes the current state only.
 ## Last verified
 
 2026-12-11, on branch `refine/review-pass`: `uv sync`, Django check,
-migrations, 72 quota-free tests, Ruff lint and format, `npm run build`, the
+migrations, 73 quota-free tests, Ruff lint and format, `npm run build`, the
 offline demo seed (`seed_demo_knowledge --provider=fake`), the fake
 evaluation (40 cases × 4 modes), and a browser pass against the fake-provider
 server. No Gemini calls were made in this pass; the real-provider results
@@ -21,7 +21,8 @@ below date from 2026-08-14.
 - Provider failures become a persisted error turn that can be retried; failed
   turns are left out of later model history.
 - Run Settings auto-save through targeted HTMX fragments; the message list and
-  sidebar are never replaced by a settings change.
+  sidebar are never replaced by a settings change. Saves always target the
+  conversation on screen, including right after New Chat or a sidebar switch.
 - Enter sends, Shift+Enter adds a line. The in-flight indicator names the steps
   the turn will actually run and shows elapsed time.
 - Phone layout: conversations and knowledge open as a left drawer, Run Settings
@@ -60,6 +61,11 @@ conversations to Hydrogen.
   the manifests appear in the empty state.
 
 **Experiments**: evidence-backed SQLite graph and the RAG Lab at `/lab/`.
+
+**Offline demo mode** (`GROUNDEDCHAT_FAKE_PROVIDER=true`): answers quote the
+best-matching evidence sentences with citations, and audio evidence keeps its
+timestamps and player. The README screenshots in `docs/images/` are captured
+this way by `scripts/readme_screenshots.mjs`.
 
 ## Demo corpus
 

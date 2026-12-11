@@ -120,6 +120,24 @@ npm run js:watch
 For browser checks use the fake-provider server and keep screenshots and
 browser profiles outside the repository.
 
+### README screenshots
+
+The images in `docs/images/` come from `scripts/readme_screenshots.mjs`, which
+drives headless Edge through the DevTools protocol with no npm packages
+(set `EDGE_PATH` if Edge lives elsewhere). Run it against a freshly seeded
+offline server with no chats, because it creates three and the hero shot shows
+the sidebar:
+
+```text
+uv run python manage.py seed_demo_knowledge --provider=fake
+uv run python manage.py build_knowledge_graph --kb sam-di-vietnam --provider=fake
+uv run python manage.py runserver
+node scripts/readme_screenshots.mjs http://127.0.0.1:8000 docs/images
+```
+
+In offline mode the answer quotes the best-matching evidence sentences and
+cites them, so the screenshots show real corpus text, not placeholder text.
+
 ## Provider smoke checks (opt-in, uses quota)
 
 ```text

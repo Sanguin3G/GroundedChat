@@ -2,57 +2,38 @@
 
 ## Objective
 
-Build a small educational application that demonstrates and explains:
+A small educational application that makes these ideas visible:
 
-- normal LLM chat;
-- document retrieval and embeddings;
-- vector search and grounding;
-- citations and hallucination reduction;
-- multimodal input;
-- optional current-web grounding;
-- evaluation;
-- GraphRAG concepts as bonus work.
+- ordinary LLM chat and multimodal input;
+- embeddings, vector search, and grounding;
+- citations, abstention, and hallucination reduction;
+- measuring all of the above with a fixed evaluation set;
+- graph-based retrieval as a bonus comparison.
 
-## Four-day limit
+Keep it small, explicit, and understandable: Django, SQLite, local persistent
+Chroma, and Gemini, without enterprise infrastructure.
 
-Keep the baseline small, explicit, and understandable. Use Django, SQLite,
-local persistent Chroma, and Gemini without enterprise infrastructure.
+## Delivered
 
-## Must-have final project
+- Persistent Gemini chat with explicit model and thinking choice, and
+  current-turn image/PDF attachments.
+- Isolated knowledge bases with PDF, TXT, Markdown, and audio ingestion.
+- Balanced, Strict, and Hybrid grounded answers with citations, a claim
+  verifier, one repair, and evidence-based abstention.
+- A scope guard against questions about another configured knowledge base.
+- Calibration/holdout evaluation with fake and real providers.
+- The evidence-backed graph and RAG Lab comparison.
+- A server-driven UI that works on desktop and phone.
 
-- persistent Gemini chat with explicit model choice;
-- knowledge upload and local Chroma RAG;
-- grounded answers with knowledge citations;
-- abstention when evidence is insufficient;
-- measurable hallucination comparison;
-- understandable server-driven UI.
+## Deferred
 
-## Roadmap
-
-- **Day 1:** persistent multimodal Gemini chat and redesigned workspace.
-- **Day 1.75:** server-rendered interaction foundation, smart scrolling,
-  composer QoL, targeted HTMX updates, Alpine coordination, and browser
-  regression verification.
-- **Day 2:** multi-knowledge-base ingestion, Gemini Embedding 2, persistent
-  Chroma, Balanced/Strict/Hybrid retrieval, citations, diagnostics, and abstention.
-- **Day 3:** post-generation hallucination verifier, evaluation benchmark, and
-  General Gemini vs Balanced vs Strict vs Hybrid comparison.
-- **Final Day 4:** freeze, bug fixes, documentation, demo preparation, and
-  selected advanced work only if the baseline is healthy.
-
-## Nice-to-have
-
-- Google Search grounding;
-- audio file input;
-- Codex generation backup experiment;
-- streaming polish;
-- YouTube/video experiments;
-- GraphRAG spike or comparison.
+Google Search-grounded answers, a Codex backup provider, streaming,
+video/YouTube, agents, and full GraphRAG. Each would need an explicit decision
+to reopen scope.
 
 ## Non-goals
 
 Production authentication, deployment, multi-tenancy, PostgreSQL, pgvector,
-Redis, Celery, Docker, Kubernetes, REST/SPA frameworks, WebSockets, MCP,
-agent tool calling, multiple production LLM providers, external tracing,
-Google Drive, Maps, YouTube as a core feature, camera, microphone, sensitive
-data, and enterprise observability.
+Redis, Celery, Docker, Kubernetes, REST/SPA frameworks, WebSockets, MCP, agent
+tool calling, multiple production LLM providers, external tracing, Google
+Drive, Maps, camera, microphone, sensitive data, and enterprise observability.

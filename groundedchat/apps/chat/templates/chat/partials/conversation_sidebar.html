@@ -10,7 +10,7 @@
     <span class="status-dot status-dot--warm" title="Local development"></span>
   </div>
 
-  <form method="post" action="{% url 'chat:new_conversation' %}" class="new-chat-form" hx-post="{% url 'chat:new_conversation' %}" hx-target="#conversation-region" hx-swap="outerHTML" hx-select="#conversation-region" hx-select-oob="#conversation-nav-region:outerHTML,#settings-model:outerHTML,#thinking-level-control:outerHTML,#model-note:outerHTML,#settings-capabilities:outerHTML,#knowledge-source:outerHTML,#settings-knowledge-controls:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML" data-chat-action="new-chat">
+  <form method="post" action="{% url 'chat:new_conversation' %}" class="new-chat-form" hx-post="{% url 'chat:new_conversation' %}" hx-target="#conversation-region" hx-swap="outerHTML" hx-select="#conversation-region" hx-select-oob="#conversation-nav-region:outerHTML,#conversation-count:outerHTML,#settings-model:outerHTML,#thinking-level-control:outerHTML,#model-note:outerHTML,#settings-capabilities:outerHTML,#knowledge-source:outerHTML,#settings-knowledge-controls:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML" data-chat-action="new-chat">
     {% csrf_token %}
     <button class="object-button object-button--primary" type="submit">
       <svg class="object-icon" aria-hidden="true"><use href="#icon-new-chat"></use></svg>
@@ -22,7 +22,7 @@
   <details class="sidebar-disclosure sidebar-disclosure--conversations" data-sidebar-section="conversations" open>
     <summary class="sidebar-disclosure__summary">
       <span>Conversations</span>
-      <span class="section-count">{{ conversations|length }}</span>
+      <span id="conversation-count" class="section-count">{{ conversations|length }}</span>
       <svg class="utility-icon sidebar-disclosure__chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg>
     </summary>
     <nav id="conversation-nav-region" class="conversation-nav" aria-label="Conversations" data-sidebar-scroll="conversations">

@@ -139,7 +139,7 @@ def index_document(
         pages = []
         if document.document_type == "audio":
             transcript = _load_or_transcribe(document, data, transcription_provider)
-            chunks = _chunk_transcript(transcript)
+            chunks = chunk_transcript(transcript)
         else:
             pages = extract_document(data, document.document_type)
             chunks = chunk_pages(pages)
@@ -277,7 +277,7 @@ def _load_or_transcribe(
     return result
 
 
-def _chunk_transcript(result: TranscriptResult) -> list[AudioChunk]:
+def chunk_transcript(result: TranscriptResult) -> list[AudioChunk]:
     """Group adjacent transcript segments up to the configured chunk size."""
     chunks: list[AudioChunk] = []
     texts: list[str] = []

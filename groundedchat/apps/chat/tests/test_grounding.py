@@ -255,3 +255,28 @@ def test_verify_and_repair(
 def test_verifier_parser_rejects_malformed_claim():
     with pytest.raises(VerificationFormatError):
         parse_verification({"verdict": "supported", "claims": [{}]})
+
+
+def test_offline_provider_quotes_the_best_matching_evidence():
+    from groundedchat.apps.chat.providers.fake import BrowserFakeGenerationProvider
+
+    evidence = [
+        {"evidence_id": "E1", "text": "## Parking\n\nVisitors park on level B2."},
+        {
+            "evidence_id": "E2",
+            "text": "| Leave | Days |\n\nFull-time employees receive 15 annual leave days.",
+        },
+    ]
+    result = BrowserFakeGenerationProvider().generate(
+        GenerationRequest(
+            messages=[MessageInput(role="user", content="How many annual leave days?")],
+            model="gemini-3.5-flash-lite",
+            thinking_level="low",
+            grounding={"evidence": evidence},
+        )
+    )
+
+    assert result.content.startswith(
+        "Full-time employees receive 15 annual leave days."
+    )
+    assert result.grounding["citations"][0] == "E2"

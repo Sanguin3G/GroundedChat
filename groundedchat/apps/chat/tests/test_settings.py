@@ -36,8 +36,10 @@ def test_full_page_save_persists_model_and_thinking(client, conversation):
     )
     assert b"Gemini 4 Hydrogen" in response.content
     assert b"Changes save automatically" in response.content
+    # Controls swapped in by New Chat must still save, to the conversation shown.
+    assert b'hx-trigger="change[target.matches(' in response.content
     assert (
-        b'hx-trigger="change from:select, change from:input[type=checkbox]"'
+        f'data-settings-url="/conversation/{conversation.pk}/settings/"'.encode()
         in response.content
     )
 

@@ -1,6 +1,14 @@
 import Alpine from "alpinejs";
 
 export function initializeInteractions() {
+  // Run Settings stays mounted across New Chat and conversation switches, so
+  // aim each save at the conversation currently shown, not the one first loaded.
+  document.body.addEventListener("htmx:configRequest", (event) => {
+    if (!event.detail.elt.matches?.(".settings-form")) return;
+    const url = document.getElementById("conversation-region")?.dataset.settingsUrl;
+    if (url) event.detail.path = url;
+  });
+
   document.addEventListener("click", (event) => {
     const toggle = event.target.closest?.("[data-source-toggle]");
     if (!toggle) return;

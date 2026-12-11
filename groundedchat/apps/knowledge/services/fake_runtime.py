@@ -94,40 +94,59 @@ def load_sample_base(base_dir: Path) -> tuple[SampleChunk, ...]:
     """Read and chunk one tracked sample knowledge base once per process."""
     from .chunking import chunk_pages
     from .extraction import ExtractedPage, normalize_text
+    from .indexing import chunk_transcript
+    from .transcription import transcript_from_payload
 
     manifest = json.loads((base_dir / "manifest.json").read_text(encoding="utf-8"))
     chunks = []
     for ordinal, item in enumerate(manifest.get("documents", []), start=1):
         filename = str(item["filename"])
+        # Chunk exactly as indexing does, so offline audio keeps its timestamps.
         if item.get("transcript_filename"):
             payload = json.loads(
                 (base_dir / item["transcript_filename"]).read_text(encoding="utf-8")
             )
-            text = " ".join(segment["text"] for segment in payload["segments"])
+            pieces = [
+                (
+                    chunk.text,
+                    chunk.chunk_index,
+                    {
+                        "source_kind": "audio",
+                        "start_seconds": round(chunk.start_seconds, 3),
+                        "end_seconds": round(chunk.end_seconds, 3),
+                        "speaker": chunk.speaker,
+                    },
+                )
+                for chunk in chunk_transcript(transcript_from_payload(payload))
+            ]
         else:
             text_path = base_dir / str(item.get("text_filename", filename))
             text = normalize_text(text_path.read_text(encoding="utf-8"))
+            pieces = [
+                (chunk.text, chunk.chunk_index, {"section_title": chunk.section_title})
+                for chunk in chunk_pages([ExtractedPage(text)])
+            ]
         extra = {
             key: value
             for key, value in item.items()
             if key not in {"filename", "title", "text_filename", "transcript_filename"}
         }
-        for chunk in chunk_pages([ExtractedPage(text)]):
+        for text, chunk_index, chunk_metadata in pieces:
             chunks.append(
                 SampleChunk(
                     ordinal=ordinal,
                     filename=filename,
-                    chunk_index=chunk.chunk_index,
-                    text=chunk.text,
-                    tokens=frozenset(tokens(chunk.text)),
-                    vector=tuple(hashed_vector(chunk.text)),
+                    chunk_index=chunk_index,
+                    text=text,
+                    tokens=frozenset(tokens(text)),
+                    vector=tuple(hashed_vector(text)),
                     metadata={
                         "document_id": str(ordinal),
                         "document_title": str(item["title"]),
                         "original_filename": filename,
-                        "section_title": chunk.section_title,
-                        "chunk_index": chunk.chunk_index,
+                        "chunk_index": chunk_index,
                         "knowledge_base_slug": base_dir.name,
+                        **chunk_metadata,
                         **extra,
                     },
                 )
@@ -166,7 +185,7 @@ class SampleCorpusStore:
             return []
         query_text = getattr(query_embedding, "text", "")
         query_tokens = tokens(query_text) - self.ignored_tokens
-        document_ids = self._document_ids(knowledge_base)
+        documents = self._documents(knowledge_base)
         matches: list[VectorMatch] = []
         for chunk in load_sample_base(base_dir):
             overlap = (
@@ -178,8 +197,10 @@ class SampleCorpusStore:
             if not self.link_documents:
                 similarity = max(overlap, cosine(query_embedding, chunk.vector))
             metadata = dict(chunk.metadata)
-            if chunk.filename in document_ids:
-                metadata["document_id"] = str(document_ids[chunk.filename])
+            if document := documents.get(chunk.filename):
+                metadata["document_id"] = str(document.pk)
+                if metadata.get("source_kind") == "audio" and document.file:
+                    metadata["source_url"] = document.file.url
             matches.append(
                 VectorMatch(
                     chunk_id=f"{knowledge_base.slug}:{chunk.ordinal}:{chunk.chunk_index}",
@@ -191,11 +212,8 @@ class SampleCorpusStore:
             )
         return sorted(matches, key=lambda item: item.distance)[:limit]
 
-    def _document_ids(self, knowledge_base) -> dict[str, int]:
+    def _documents(self, knowledge_base) -> dict[str, object]:
         if not self.link_documents or not hasattr(knowledge_base, "documents"):
             return {}
-        return dict(
-            knowledge_base.documents.filter(status="ready").values_list(
-                "original_name", "pk"
-            )
-        )
+        ready = knowledge_base.documents.filter(status="ready")
+        return {document.original_name: document for document in ready}

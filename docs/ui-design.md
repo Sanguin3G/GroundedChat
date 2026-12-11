@@ -35,6 +35,12 @@ Avoid generic SaaS card walls, blue-purple AI gradients, glassmorphism,
 pixel-art retro styling, emoji product icons, copied proprietary assets, and
 huge radii on every element.
 
+Headings use Georgia, which lacks Vietnamese letters such as "ắ". A
+`unicode-range` face in `app.css` takes only those letters from a serif that
+has them (Cambria, then Times New Roman), so names like "Sắm Đi" render
+correctly without changing the Latin look. Screenshots of the current UI are
+in `docs/images/` and shown in the README.
+
 ## Components
 
 Sidebar, conversation document, composer, model selector, Process panel,
@@ -42,12 +48,9 @@ settings panel, attachment chips, and empty/error states are the primary
 components. The Process component is intentionally extensible for future
 retrieval and verification metadata.
 
-Run Settings is the only editable run-configuration location. With a selected
-knowledge base, the composer shows a read-only summary such as `Flash-Lite ·
-High · MacroSoft Vietnam · Balanced`. `None — General Gemini` means RAG is off:
-mode and Explore are not active, and no embedding or retrieval occurs.
-Selecting one knowledge base means retrieval is isolated to that base; it never
-silently falls back to general model knowledge.
+Run Settings is the only editable run-configuration location; the composer
+shows a read-only summary of the effective Send path, such as `Flash-Lite ·
+High · MacroSoft Vietnam · Balanced`.
 
 Grounded answers keep citations subordinate to the answer and expose selected
 source excerpts plus a compact grounding-verification state in Process. A
@@ -58,23 +61,20 @@ Weak evidence produces a visible abstention and shows that generation was
 skipped. Knowledge-base rows use the existing
 tactile workbench language rather than a dashboard/card wall.
 
-## Day 2.5 knowledge hierarchy
+## Knowledge source and empty states
 
 Knowledge Source is the top-level switch. `None — General Gemini` means RAG
-off: no mode, Explore behavior, embedding, retrieval, or knowledge citations.
-A selected KnowledgeBase exposes Balanced, Strict, or Hybrid. Balanced is the
-default, Strict disables Explore, and Hybrid separates general-domain context
-from evidence-backed fictional company facts. The composer summary describes
-the effective Send path rather than inactive settings.
+off: no mode, Explore, embedding, retrieval, or knowledge citations. A selected
+knowledge base exposes Balanced (default), Strict (disables Explore), or Hybrid
+(general context kept separate from company facts), and retrieval never
+silently falls back to general model knowledge.
 
-Grounded empty chats may show cached Gemini-generated Knowledge exploration
-questions. Clicking one populates the composer without auto-sending and never
-overwrites an existing draft. Explore-next questions use one restrained row
-above the composer rather than a suggestion-card wall. Conversation renames
-are inline and custom titles are protected from automatic first-message names.
-Knowledge-base selection and accordion expansion are separate concepts; the
-accordion is transient Alpine/sessionStorage state and never changes retrieval
-selection.
+An empty chat with no source offers one-click knowledge-base buttons; with a
+source it shows the base's curated sample questions, or cached Explore
+questions when Explore is on. Clicking a question fills the composer without
+sending and never overwrites a draft. Explore-next questions use one restrained
+row above the composer. Knowledge-base selection and accordion expansion are
+separate: the accordion is transient Alpine/sessionStorage state.
 
 ## Interaction behavior
 

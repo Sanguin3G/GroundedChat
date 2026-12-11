@@ -12,7 +12,7 @@
 >
   {% include "chat/partials/conversation_sidebar.html" %}
 
-  <section id="conversation-region" class="conversation-panel" aria-label="Conversation workspace">
+  <section id="conversation-region" class="conversation-panel" aria-label="Conversation workspace" data-settings-url="{% url 'chat:update_settings' conversation.pk %}">
     {% include "chat/partials/conversation_header.html" %}
 
     {% include "chat/partials/chat_alert.html" %}
@@ -226,7 +226,7 @@
         hx-target="#message-list"
         hx-swap="outerHTML"
         hx-select="#message-list"
-         hx-select-oob="#conversation-nav-region:outerHTML,#conversation-header-region:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML"
+         hx-select-oob="#conversation-nav-region:outerHTML,#conversation-count:outerHTML,#conversation-header-region:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML"
         hx-encoding="multipart/form-data"
         hx-indicator="#generation-indicator"
         data-chat-action="send"
@@ -313,7 +313,7 @@
       hx-swap="outerHTML"
       hx-select="#settings-save-status"
       hx-select-oob="#thinking-level-control:outerHTML,#model-note:outerHTML,#settings-knowledge-controls:outerHTML,#settings-capabilities:outerHTML,#empty-state-region:outerHTML,#generation-indicator:outerHTML,#composer-settings:outerHTML,#composer-footnote:outerHTML,#chat-alert-region:outerHTML,#explore-next-region:outerHTML"
-        hx-trigger="change from:select, change from:input[type=checkbox]"
+      hx-trigger="change[target.matches('select, input[type=checkbox]')]"
       hx-sync="this:queue last"
       data-chat-action="settings"
       data-conversation-id="{{ conversation.pk }}"
